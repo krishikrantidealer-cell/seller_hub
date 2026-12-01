@@ -29,6 +29,10 @@ abstract class ProductRemoteDataSource {
     List<List<int>> filesBytes,
     List<String> fileNames,
   );
+  Future<Product> deleteProductImages(
+    String productId,
+    List<String> imageIds,
+  );
 }
 
 class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
@@ -289,6 +293,30 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     }
     throw const ApiException(
       message: 'Failed to retrieve updated product after image upload.',
+    );
+  }
+
+  @override
+  Future<Product> deleteProductImages(
+    String productId,
+    List<String> imageIds,
+  ) async {
+    await _apiClient.delete(
+      ApiEndpoints.adminProductImages(productId),
+      body: {'imageIds': imageIds},
+      requiresAuth: true,
+    );
+
+    final response = await _apiClient.get(
+      ApiEndpoints.adminProduct(productId),
+      requiresAuth: true,
+    );
+    final rawData = response['data'] ?? response;
+    if (rawData is Map) {
+      return Product.fromJson(Map<String, dynamic>.from(rawData));
+    }
+    throw const ApiException(
+      message: 'Failed to retrieve updated product after image deletion.',
     );
   }
 }

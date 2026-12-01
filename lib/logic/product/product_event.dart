@@ -224,3 +224,20 @@ class UploadProductImages extends ProductEvent {
   @override
   List<Object?> get props => [productId, fileNames];
 }
+
+class DeleteProductImages extends ProductEvent {
+  final String productId;
+  final List<String> imageIds;
+  final void Function(Product updatedProduct)? onSuccess;
+  final void Function(String errorMessage)? onError;
+
+  const DeleteProductImages({
+    required this.productId,
+    required this.imageIds,
+    this.onSuccess,
+    this.onError,
+  });
+
+  @override
+  List<Object?> get props => [productId, imageIds];
+}

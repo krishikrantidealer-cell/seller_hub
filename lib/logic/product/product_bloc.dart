@@ -32,6 +32,7 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     on<ToggleProductAvailability>(_onToggleProductAvailability);
     on<SetDefaultProductVariant>(_onSetDefaultProductVariant);
     on<UploadProductImages>(_onUploadProductImages);
+    on<DeleteProductImages>(_onDeleteProductImages);
 
     // Subscribe to live WebSocket product and inventory events
     _wsSubscription = _webSocketService.productUpdates.listen((payload) {
@@ -799,6 +800,54 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
       event.onSuccess?.call(updated);
     } catch (e) {
       final message = e is ApiException ? e.message : 'Failed to upload images: $e';
+      emit(state.copyWith(errorMessage: message));
+      event.onError?.call(message);
+    }
+  }
+
+  Future<void> _onDeleteProductImages(
+    DeleteProductImages event,
+    Emitter<ProductState> emit,
+  ) async {
+    try {
+      final updated = await productRepository.deleteProductImages(
+        productId: event.productId,
+        imageIds: event.imageIds,
+      );
+
+      final currentList = List<Product>.from(state.pageData.content);
+      final idx = currentList.indexWhere((p) => p.id == event.productId || p.productCode == event.productId);
+      if (idx != -1) {
+        currentList[idx] = updated;
+      }
+
+      final currentAll = List<Product>.from(state.allCatalogProducts);
+      final allIdx = currentAll.indexWhere((p) => p.id == event.productId || p.productCode == event.productId);
+      if (allIdx != -1) {
+        currentAll[allIdx] = updated;
+      }
+
+      final updatedPageData = ProductPageData(
+        content: currentList,
+        page: state.pageData.page,
+        size: state.pageData.size,
+        totalElements: state.pageData.totalElements,
+        totalPages: state.pageData.totalPages,
+        first: state.pageData.first,
+        last: state.pageData.last,
+        count: currentList.length,
+      );
+
+      emit(state.copyWith(
+        status: ProductStatus.loaded,
+        pageData: updatedPageData,
+        allCatalogProducts: currentAll,
+        errorMessage: null,
+      ));
+
+      event.onSuccess?.call(updated);
+    } catch (e) {
+      final message = e is ApiException ? e.message : 'Failed to delete images: $e';
       emit(state.copyWith(errorMessage: message));
       event.onError?.call(message);
     }

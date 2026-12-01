@@ -120,6 +120,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   List<String> _selectedSubCollectionNames = [];
 
   final List<ProductImageUploadItem> _pendingImages = [];
+  final Set<String> _pendingDeleteImageIds = {};
   int _activePreviewImageIndex = 0;
 
   late bool _editIsAvailable;
@@ -1231,6 +1232,53 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     }
 
     var productToSave = updatedProduct;
+    if (_pendingDeleteImageIds.isNotEmpty && _currentProduct.id.isNotEmpty) {
+      final deleteCompleter = Completer<Product?>();
+      try {
+        context.read<ProductBloc>().add(
+              DeleteProductImages(
+                productId: _currentProduct.id,
+                imageIds: _pendingDeleteImageIds.toList(),
+                onSuccess: (afterDelete) {
+                  if (!deleteCompleter.isCompleted) deleteCompleter.complete(afterDelete);
+                },
+                onError: (_) {
+                  if (!deleteCompleter.isCompleted) deleteCompleter.complete(null);
+                },
+              ),
+            );
+        final afterDelete = await deleteCompleter.future;
+        if (afterDelete == null) {
+          if (mounted) {
+            setState(() => _isSaving = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Failed to remove selected product image(s). Please try again.',
+                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+                ),
+                backgroundColor: const Color(0xFFEF4444),
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                margin: const EdgeInsets.all(20),
+              ),
+            );
+          }
+          return;
+        }
+        productToSave = productToSave.copyWith(
+          images: afterDelete.images,
+          productImages: afterDelete.productImages,
+        );
+        _pendingDeleteImageIds.clear();
+      } catch (_) {
+        if (mounted) {
+          setState(() => _isSaving = false);
+        }
+        return;
+      }
+    }
+
     if (_pendingImages.isNotEmpty && _currentProduct.id.isNotEmpty) {
       final uploadCompleter = Completer<Product?>();
       try {
@@ -1315,6 +1363,9 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       return;
     }
     setState(() {
+      _pendingImages.clear();
+      _pendingDeleteImageIds.clear();
+      _activePreviewImageIndex = 0;
       _resetControllers();
       _isEditing = false;
     });
@@ -3515,9 +3566,19 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   // ==========================================
   // CARD 2: IMAGE & VISUAL ASSETS
   // ==========================================
+  int _remainingExistingImageCount(Product p) {
+    if (p.productImages.isNotEmpty) {
+      return p.productImages
+          .where((img) => img.id.isEmpty || !_pendingDeleteImageIds.contains(img.id))
+          .length;
+    }
+    return p.images.where((u) => u.trim().isNotEmpty).length;
+  }
+
   Future<void> _pickProductImages() async {
     const maxImages = 5;
-    if (_pendingImages.length >= maxImages) {
+    final currentTotal = _remainingExistingImageCount(_currentProduct) + _pendingImages.length;
+    if (currentTotal >= maxImages) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -3535,7 +3596,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
       );
       if (files.isNotEmpty) {
-        final remainingSlots = maxImages - _pendingImages.length;
+        final remainingSlots = maxImages - currentTotal;
         final filesToAdd = files.take(remainingSlots).toList();
 
         for (final f in filesToAdd) {
@@ -3556,7 +3617,8 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
 
         if (_pendingImages.isNotEmpty) {
           setState(() {
-            _activePreviewImageIndex = 0;
+            _activePreviewImageIndex =
+                _remainingExistingImageCount(_currentProduct) + _pendingImages.length - 1;
           });
         }
       }
@@ -3565,6 +3627,47 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to pick images: $e'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _replaceProductImage({
+    String? existingImageId,
+    int? pendingIndex,
+  }) async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+      );
+      if (files.isEmpty) return;
+      final f = files.first;
+      final bytes = await f.readAsBytes();
+      if (bytes.isEmpty || !mounted) return;
+
+      setState(() {
+        if (pendingIndex != null &&
+            pendingIndex >= 0 &&
+            pendingIndex < _pendingImages.length) {
+          _pendingImages[pendingIndex] =
+              ProductImageUploadItem(name: f.name, bytes: bytes);
+        } else {
+          if (existingImageId != null && existingImageId.isNotEmpty) {
+            _pendingDeleteImageIds.add(existingImageId);
+          }
+          _pendingImages.add(ProductImageUploadItem(name: f.name, bytes: bytes));
+          _activePreviewImageIndex =
+              _remainingExistingImageCount(_currentProduct) + _pendingImages.length - 1;
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to replace image: $e'),
             backgroundColor: const Color(0xFFDC2626),
           ),
         );
@@ -3583,9 +3686,13 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     const double heroHeight = 156.0;
     Widget heroWidget;
 
-    final uploadedImageEntries = <({String primary, List<String> fallbacks})>[];
+    final uploadedImageEntries =
+        <({String id, String primary, List<String> fallbacks})>[];
     if (p.productImages.isNotEmpty) {
       for (final img in p.productImages) {
+        if (img.id.isNotEmpty && _pendingDeleteImageIds.contains(img.id)) {
+          continue;
+        }
         final candidates = [
           img.originalUrl,
           img.midUrl,
@@ -3593,32 +3700,41 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         ].where((u) => u.isNotEmpty).toList();
         final primary = candidates.isNotEmpty ? candidates.first : '';
         if (primary.isNotEmpty) {
-          uploadedImageEntries.add((primary: primary, fallbacks: candidates));
+          uploadedImageEntries.add((id: img.id, primary: primary, fallbacks: candidates));
         }
       }
     } else if (p.images.isNotEmpty) {
       for (final url in p.images) {
         if (url.trim().isNotEmpty) {
-          uploadedImageEntries.add((primary: url.trim(), fallbacks: [url.trim()]));
+          uploadedImageEntries.add((id: '', primary: url.trim(), fallbacks: [url.trim()]));
         }
       }
     }
-    final activeUploadedIdx = uploadedImageEntries.isEmpty
-        ? 0
-        : _activePreviewImageIndex.clamp(0, uploadedImageEntries.length - 1);
 
-    if (_pendingImages.isNotEmpty && _activePreviewImageIndex < _pendingImages.length) {
+    final totalImagesCount = uploadedImageEntries.length + _pendingImages.length;
+    final clampedIndex = totalImagesCount == 0
+        ? 0
+        : _activePreviewImageIndex.clamp(0, totalImagesCount - 1);
+    final isShowingPending =
+        totalImagesCount > 0 && clampedIndex >= uploadedImageEntries.length;
+    final activePendingIdx =
+        isShowingPending ? clampedIndex - uploadedImageEntries.length : null;
+    final activeUploadedEntry =
+        (!isShowingPending && uploadedImageEntries.isNotEmpty)
+            ? uploadedImageEntries[clampedIndex]
+            : null;
+
+    if (isShowingPending && activePendingIdx != null) {
       heroWidget = Image.memory(
-        Uint8List.fromList(_pendingImages[_activePreviewImageIndex].bytes),
+        Uint8List.fromList(_pendingImages[activePendingIdx].bytes),
         fit: BoxFit.cover,
         width: double.infinity,
         height: heroHeight,
       );
-    } else if (uploadedImageEntries.isNotEmpty) {
-      final entry = uploadedImageEntries[activeUploadedIdx];
+    } else if (activeUploadedEntry != null) {
       heroWidget = AppProductImage(
-        imageUrl: entry.primary,
-        fallbackUrls: entry.fallbacks,
+        imageUrl: activeUploadedEntry.primary,
+        fallbackUrls: activeUploadedEntry.fallbacks,
         width: double.infinity,
         height: heroHeight,
         borderRadius: 10,
@@ -3628,7 +3744,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
         padding: EdgeInsets.zero,
       );
-    } else if (p.originalImageUrl.isNotEmpty) {
+    } else if (_pendingDeleteImageIds.isEmpty && p.originalImageUrl.isNotEmpty) {
       heroWidget = AppProductImage(
         imageUrl: p.originalImageUrl,
         fallbackUrls: p.candidateImageUrls,
@@ -3643,7 +3759,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       );
     } else {
       heroWidget = InkWell(
-        onTap: _isEditing && _pendingImages.length < 5 ? _pickProductImages : null,
+        onTap: _isEditing && totalImagesCount < 5 ? _pickProductImages : null,
         child: Container(
           color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
           child: Column(
@@ -3719,10 +3835,10 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            _pendingImages.isNotEmpty
-                                ? 'Upload Queued (${_pendingImages.length}/5)'
-                                : uploadedImageEntries.length > 1
-                                    ? 'Image ${activeUploadedIdx + 1}/${uploadedImageEntries.length}'
+                            isShowingPending
+                                ? 'New Upload (${clampedIndex + 1}/$totalImagesCount)'
+                                : totalImagesCount > 1
+                                    ? 'Image ${clampedIndex + 1}/$totalImagesCount'
                                     : 'Original Image',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 10,
@@ -3734,124 +3850,142 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                       ),
                     ),
                   ),
+                  if (_isEditing &&
+                      (isShowingPending ||
+                          (activeUploadedEntry != null &&
+                              activeUploadedEntry.id.isNotEmpty)))
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Tooltip(
+                        message: 'Remove this image',
+                        child: InkWell(
+                          onTap: () {
+                            setState(() {
+                              if (isShowingPending && activePendingIdx != null) {
+                                _pendingImages.removeAt(activePendingIdx);
+                              } else if (activeUploadedEntry != null &&
+                                  activeUploadedEntry.id.isNotEmpty) {
+                                _pendingDeleteImageIds.add(activeUploadedEntry.id);
+                              }
+                              final nextCount =
+                                  _remainingExistingImageCount(p) + _pendingImages.length;
+                              if (_activePreviewImageIndex >= nextCount) {
+                                _activePreviewImageIndex = (nextCount - 1).clamp(0, 999);
+                              }
+                            });
+                          },
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDC2626).withValues(alpha: 0.92),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'Remove',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
           ),
-          if (_pendingImages.isEmpty && uploadedImageEntries.length > 1) ...[
+          if (totalImagesCount > 0) ...[
             const SizedBox(height: 8),
             SizedBox(
-              height: 48,
+              height: 52,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                itemCount: uploadedImageEntries.length,
+                itemCount: totalImagesCount,
                 separatorBuilder: (_, index) => const SizedBox(width: 6),
                 itemBuilder: (context, idx) {
-                  final entry = uploadedImageEntries[idx];
-                  final isSel = idx == activeUploadedIdx;
+                  final isPendingThumb = idx >= uploadedImageEntries.length;
+                  final isSel = idx == clampedIndex;
                   return InkWell(
                     onTap: () => setState(() => _activePreviewImageIndex = idx),
                     borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: isSel ? const Color(0xFF059669) : borderColor,
-                          width: isSel ? 2 : 1,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
-                        child: AppProductImage(
-                          imageUrl: entry.primary,
-                          fallbackUrls: entry.fallbacks,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
                           width: 48,
                           height: 48,
-                          borderRadius: 5,
-                          borderColor: Colors.transparent,
-                          categoryColor: const Color(0xFF64748B),
-                          fit: BoxFit.cover,
-                          backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                          padding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-          if (_isEditing) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _pendingImages.length >= 5 ? null : _pickProductImages,
-              icon: Icon(
-                _pendingImages.length >= 5 ? Icons.check_circle_outline_rounded : Icons.cloud_upload_outlined,
-                size: 15,
-              ),
-              label: Text(
-                _pendingImages.isEmpty
-                    ? 'Upload Images (Max 5: PNG, JPG, WEBP)'
-                    : _pendingImages.length >= 5
-                        ? 'Max 5 Images Selected (5/5)'
-                        : 'Add More Images (${_pendingImages.length}/5 selected)',
-                style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w700),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _pendingImages.length >= 5 ? const Color(0xFF64748B) : const Color(0xFF059669),
-                side: BorderSide(
-                  color: _pendingImages.length >= 5 ? borderColor : const Color(0xFF059669),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-            ),
-            if (_pendingImages.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 48,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _pendingImages.length,
-                  separatorBuilder: (_, index) => const SizedBox(width: 6),
-                  itemBuilder: (context, idx) {
-                    final item = _pendingImages[idx];
-                    final isSel = idx == _activePreviewImageIndex;
-                    return InkWell(
-                      onTap: () => setState(() => _activePreviewImageIndex = idx),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: isSel ? const Color(0xFF059669) : borderColor,
-                                width: isSel ? 2 : 1,
-                              ),
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(5),
-                              child: Image.memory(
-                                Uint8List.fromList(item.bytes),
-                                fit: BoxFit.cover,
-                              ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: isSel ? const Color(0xFF059669) : borderColor,
+                              width: isSel ? 2 : 1,
                             ),
                           ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(5),
+                            child: isPendingThumb
+                                ? Image.memory(
+                                    Uint8List.fromList(
+                                      _pendingImages[idx - uploadedImageEntries.length].bytes,
+                                    ),
+                                    fit: BoxFit.cover,
+                                  )
+                                : AppProductImage(
+                                    imageUrl: uploadedImageEntries[idx].primary,
+                                    fallbackUrls: uploadedImageEntries[idx].fallbacks,
+                                    width: 48,
+                                    height: 48,
+                                    borderRadius: 5,
+                                    borderColor: Colors.transparent,
+                                    categoryColor: const Color(0xFF64748B),
+                                    fit: BoxFit.cover,
+                                    backgroundColor: isDark
+                                        ? const Color(0xFF0F172A)
+                                        : const Color(0xFFF8FAFC),
+                                    padding: EdgeInsets.zero,
+                                  ),
+                          ),
+                        ),
+                        if (_isEditing &&
+                            (isPendingThumb ||
+                                uploadedImageEntries[idx].id.isNotEmpty))
                           Positioned(
                             top: -3,
                             right: -3,
                             child: InkWell(
                               onTap: () {
                                 setState(() {
-                                  _pendingImages.removeAt(idx);
-                                  if (_activePreviewImageIndex >= _pendingImages.length) {
-                                    _activePreviewImageIndex = (_pendingImages.length - 1).clamp(0, 999);
+                                  if (isPendingThumb) {
+                                    _pendingImages
+                                        .removeAt(idx - uploadedImageEntries.length);
+                                  } else {
+                                    _pendingDeleteImageIds
+                                        .add(uploadedImageEntries[idx].id);
+                                  }
+                                  final nextCount =
+                                      _remainingExistingImageCount(p) +
+                                          _pendingImages.length;
+                                  if (_activePreviewImageIndex >= nextCount) {
+                                    _activePreviewImageIndex =
+                                        (nextCount - 1).clamp(0, 999);
                                   }
                                 });
                               },
@@ -3861,17 +3995,86 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                                   color: Color(0xFFDC2626),
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(Icons.close_rounded, size: 10, color: Colors.white),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 10,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                      ],
+                    ),
+                  );
+                },
               ),
-            ],
+            ),
+          ],
+          if (_isEditing) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: totalImagesCount >= 5 ? null : _pickProductImages,
+                    icon: Icon(
+                      totalImagesCount >= 5
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.add_photo_alternate_outlined,
+                      size: 15,
+                    ),
+                    label: Text(
+                      totalImagesCount >= 5
+                          ? 'Max 5/5 Images'
+                          : 'Add Image ($totalImagesCount/5)',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: totalImagesCount >= 5
+                          ? const Color(0xFF64748B)
+                          : const Color(0xFF059669),
+                      side: BorderSide(
+                        color: totalImagesCount >= 5
+                            ? borderColor
+                            : const Color(0xFF059669),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+                if (totalImagesCount > 0) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => _replaceProductImage(
+                      existingImageId: activeUploadedEntry?.id,
+                      pendingIndex: activePendingIdx,
+                    ),
+                    icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+                    label: Text(
+                      'Replace',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF2563EB),
+                      side: const BorderSide(color: Color(0xFF2563EB)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ],
         ],
       ),

@@ -60,4 +60,10 @@ abstract class ProductRepository {
     required List<List<int>> filesBytes,
     required List<String> fileNames,
   });
+
+  /// Delete product images via DELETE /api/v1/admin/products/{productId}/images
+  Future<Product> deleteProductImages({
+    required String productId,
+    required List<String> imageIds,
+  });
 }

@@ -156,4 +156,14 @@ class ProductRepositoryImpl implements ProductRepository {
     await localDataSource?.updateCachedProduct(updated);
     return updated;
   }
+
+  @override
+  Future<Product> deleteProductImages({
+    required String productId,
+    required List<String> imageIds,
+  }) async {
+    final updated = await remoteDataSource.deleteProductImages(productId, imageIds);
+    await localDataSource?.updateCachedProduct(updated);
+    return updated;
+  }
 }

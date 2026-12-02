@@ -32,7 +32,7 @@ class ProductRepositoryImpl implements ProductRepository {
     try {
       final List<Product> all = [];
       int page = 0;
-      const int pageSize = 100;
+      const int pageSize = 500;
       int totalPages = 1;
 
       while (page < totalPages) {
@@ -40,10 +40,12 @@ class ProductRepositoryImpl implements ProductRepository {
         all.addAll(pageData.content);
         totalPages = pageData.totalPages;
         page++;
-        if (pageData.content.isEmpty || page >= 20) break;
+        if (pageData.content.isEmpty || page >= 10) break;
       }
       if (all.isNotEmpty) {
-        localDataSource?.cacheFullCatalog(all);
+        try {
+          await localDataSource?.cacheFullCatalog(all);
+        } catch (_) {}
       }
       return all;
     } catch (_) {

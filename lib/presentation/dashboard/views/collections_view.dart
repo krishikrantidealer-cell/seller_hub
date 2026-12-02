@@ -15,6 +15,7 @@ import '../widgets/edit_collection_dialog.dart';
 import '../widgets/add_sub_collection_dialog.dart';
 import 'assign_products_view.dart';
 import '../../../logic/product/product_bloc.dart';
+import '../../../logic/product/product_event.dart';
 import '../../../logic/product/product_state.dart';
 
 class CollectionsView extends StatefulWidget {
@@ -1112,6 +1113,7 @@ class _CollectionsViewState extends State<CollectionsView> {
             OutlinedButton.icon(
               onPressed: () {
                 context.read<CollectionBloc>().add(const FetchCollections(isRefresh: true));
+                context.read<ProductBloc>().add(const FetchAllCatalogProducts());
               },
               icon: const Icon(Icons.sync_rounded, size: 16),
               label: Text(

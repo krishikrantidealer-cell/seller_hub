@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import '../../../core/models/admin_user.dart';
 import '../../../core/models/category.dart';
 import '../../../core/models/collection.dart';
 import '../../../core/models/product.dart';
+import '../../../core/utils/file_download_helper.dart';
 import '../../../logic/admin_user/seller_bloc.dart';
 import '../../../logic/auth/auth_bloc.dart';
 import '../../../logic/category/category_bloc.dart';
@@ -122,6 +124,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   final List<ProductImageUploadItem> _pendingImages = [];
   final Set<String> _pendingDeleteImageIds = {};
   int _activePreviewImageIndex = 0;
+  bool _isDownloadingImage = false;
 
   late bool _editIsAvailable;
   late bool _editIsMarketplace;
@@ -3634,6 +3637,112 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     }
   }
 
+  Future<void> _downloadActiveProductImage({
+    required Product product,
+    required int imageIndex,
+    required bool isShowingPending,
+    required int? pendingIndex,
+    required ({String id, String primary, List<String> fallbacks})?
+        uploadedEntry,
+  }) async {
+    if (_isDownloadingImage) return;
+
+    if (isShowingPending &&
+        pendingIndex != null &&
+        pendingIndex >= 0 &&
+        pendingIndex < _pendingImages.length) {
+      final pending = _pendingImages[pendingIndex];
+      downloadBytes(Uint8List.fromList(pending.bytes), pending.name);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text('Downloaded ${pending.name}'),
+            backgroundColor: const Color(0xFF059669),
+          ),
+        );
+      }
+      return;
+    }
+
+    final candidates = <String>[
+      if (uploadedEntry != null) ...[
+        if (uploadedEntry.primary.isNotEmpty) uploadedEntry.primary,
+        ...uploadedEntry.fallbacks,
+      ],
+      if (product.originalImageUrl.isNotEmpty) product.originalImageUrl,
+      ...product.candidateImageUrls,
+    ].where((u) => u.trim().isNotEmpty).toSet().toList();
+
+    if (candidates.isEmpty) return;
+
+    setState(() => _isDownloadingImage = true);
+    try {
+      http.Response? successRes;
+      String? matchedUrl;
+      for (final url in candidates) {
+        try {
+          final res = await http.get(Uri.parse(url));
+          if (res.statusCode >= 200 &&
+              res.statusCode < 300 &&
+              res.bodyBytes.isNotEmpty) {
+            successRes = res;
+            matchedUrl = url;
+            break;
+          }
+        } catch (_) {}
+      }
+
+      if (successRes == null || matchedUrl == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not download image. Please try again.'),
+              backgroundColor: Color(0xFFDC2626),
+            ),
+          );
+        }
+        return;
+      }
+
+      final pathLower = Uri.tryParse(matchedUrl)?.path.toLowerCase() ?? '';
+      final contentType =
+          (successRes.headers['content-type'] ?? '').toLowerCase();
+      String ext = 'jpg';
+      if (pathLower.endsWith('.png') || contentType.contains('png')) {
+        ext = 'png';
+      } else if (pathLower.endsWith('.webp') || contentType.contains('webp')) {
+        ext = 'webp';
+      } else if (pathLower.endsWith('.jpeg')) {
+        ext = 'jpeg';
+      }
+
+      final baseRaw = product.sku.trim().isNotEmpty
+          ? product.sku.trim()
+          : product.title.trim();
+      final safeBase = baseRaw
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      final filename =
+          '${safeBase.isEmpty ? 'product' : safeBase}_img${imageIndex + 1}.$ext';
+
+      downloadBytes(successRes.bodyBytes, filename);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text('Downloaded $filename'),
+            backgroundColor: const Color(0xFF059669),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isDownloadingImage = false);
+      }
+    }
+  }
+
   Future<void> _replaceProductImage({
     String? existingImageId,
     int? pendingIndex,
@@ -3850,6 +3959,69 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                       ),
                     ),
                   ),
+                  if (!_isEditing &&
+                      (isShowingPending ||
+                          activeUploadedEntry != null ||
+                          (_pendingDeleteImageIds.isEmpty &&
+                              p.originalImageUrl.isNotEmpty)))
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Tooltip(
+                        message: 'Download this image',
+                        child: InkWell(
+                          onTap: _isDownloadingImage
+                              ? null
+                              : () => _downloadActiveProductImage(
+                                    product: p,
+                                    imageIndex: clampedIndex,
+                                    isShowingPending: isShowingPending,
+                                    pendingIndex: activePendingIdx,
+                                    uploadedEntry: activeUploadedEntry,
+                                  ),
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_isDownloadingImage)
+                                  const SizedBox(
+                                    width: 11,
+                                    height: 11,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 1.8,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                else
+                                  const Icon(
+                                    Icons.download_rounded,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _isDownloadingImage ? 'Saving...' : 'Download',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (_isEditing &&
                       (isShowingPending ||
                           (activeUploadedEntry != null &&
@@ -4012,44 +4184,43 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
           ],
           if (_isEditing) ...[
             const SizedBox(height: 10),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: totalImagesCount >= 5 ? null : _pickProductImages,
-                    icon: Icon(
-                      totalImagesCount >= 5
-                          ? Icons.check_circle_outline_rounded
-                          : Icons.add_photo_alternate_outlined,
-                      size: 15,
+                OutlinedButton.icon(
+                  onPressed: totalImagesCount >= 5 ? null : _pickProductImages,
+                  icon: Icon(
+                    totalImagesCount >= 5
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.add_photo_alternate_outlined,
+                    size: 15,
+                  ),
+                  label: Text(
+                    totalImagesCount >= 5
+                        ? 'Max 5/5 Images'
+                        : 'Add Image ($totalImagesCount/5)',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
                     ),
-                    label: Text(
-                      totalImagesCount >= 5
-                          ? 'Max 5/5 Images'
-                          : 'Add Image ($totalImagesCount/5)',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: totalImagesCount >= 5
-                          ? const Color(0xFF64748B)
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: totalImagesCount >= 5
+                        ? const Color(0xFF64748B)
+                        : const Color(0xFF059669),
+                    side: BorderSide(
+                      color: totalImagesCount >= 5
+                          ? borderColor
                           : const Color(0xFF059669),
-                      side: BorderSide(
-                        color: totalImagesCount >= 5
-                            ? borderColor
-                            : const Color(0xFF059669),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
                   ),
                 ),
                 if (totalImagesCount > 0) ...[
-                  const SizedBox(width: 8),
                   OutlinedButton.icon(
                     onPressed: () => _replaceProductImage(
                       existingImageId: activeUploadedEntry?.id,
@@ -4066,6 +4237,44 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFF2563EB),
                       side: const BorderSide(color: Color(0xFF2563EB)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _isDownloadingImage
+                        ? null
+                        : () => _downloadActiveProductImage(
+                              product: p,
+                              imageIndex: clampedIndex,
+                              isShowingPending: isShowingPending,
+                              pendingIndex: activePendingIdx,
+                              uploadedEntry: activeUploadedEntry,
+                            ),
+                    icon: _isDownloadingImage
+                        ? const SizedBox(
+                            width: 13,
+                            height: 13,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.download_rounded, size: 15),
+                    label: Text(
+                      _isDownloadingImage ? 'Downloading...' : 'Download',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor:
+                          isDark ? Colors.white : const Color(0xFF0F172A),
+                      side: BorderSide(
+                        color: isDark
+                            ? const Color(0xFF475569)
+                            : const Color(0xFFCBD5E1),
+                      ),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),

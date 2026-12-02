@@ -848,8 +848,11 @@ class _CollectionsViewState extends State<CollectionsView> {
                 return matchName || matchSlug || matchDesc || matchSubs;
               }).toList();
 
+              final allProds = prodState.allCatalogProducts.isNotEmpty
+                  ? prodState.allCatalogProducts
+                  : prodState.products;
               final productsByCollection = <String, List<Product>>{};
-              for (final p in prodState.products) {
+              for (final p in allProds) {
                 for (final cid in p.assignedCollections) {
                   (productsByCollection[cid] ??= <Product>[]).add(p);
                 }

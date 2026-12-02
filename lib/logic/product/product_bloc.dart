@@ -69,25 +69,33 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
         isBackgroundSyncing: true,
       ));
 
-      // 2. Refresh from server. If cached signed URLs are expired, actively refresh
-      add(FetchProducts(
-        page: event.page,
-        size: event.size,
-        isBackground: !hasExpired,
-      ));
-    } else {
-      if (cachedFull != null && cachedFull.isNotEmpty) {
-        emit(state.copyWith(allCatalogProducts: cachedFull));
+      // 2. For page 0, FetchAllCatalogProducts hydrates both full catalog and page 0 in a single request.
+      if (event.page != 0) {
+        add(FetchProducts(
+          page: event.page,
+          size: event.size,
+          isBackground: !hasExpired,
+        ));
       }
-      // No local cache yet: standard initial fetch with loading indicator
-      add(FetchProducts(
-        page: event.page,
-        size: event.size,
-        isBackground: false,
+    } else {
+      emit(state.copyWith(
+        status: ProductStatus.loading,
+        currentPage: event.page,
+        pageSize: event.size,
+        allCatalogProducts: cachedFull ?? const [],
+        isBackgroundSyncing: true,
       ));
+
+      if (event.page != 0) {
+        add(FetchProducts(
+          page: event.page,
+          size: event.size,
+          isBackground: false,
+        ));
+      }
     }
 
-    // Hydrate complete catalog across all pages for bulk assignment, dialogs, and filters
+    // Hydrate complete catalog in 1 pass (and page 0 when currentPage == 0)
     add(const FetchAllCatalogProducts());
   }
 
@@ -95,12 +103,49 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     FetchAllCatalogProducts event,
     Emitter<ProductState> emit,
   ) async {
+    if (!state.isBackgroundSyncing) {
+      emit(state.copyWith(isBackgroundSyncing: true));
+    }
     try {
       final all = await productRepository.getAllProducts();
       if (all.isNotEmpty) {
-        emit(state.copyWith(allCatalogProducts: all));
+        ProductPageData? updatedPageData = state.pageData;
+        if (state.currentPage == 0) {
+          final size = state.pageSize > 0 ? state.pageSize : 100;
+          final firstSlice = all.take(size).toList();
+          final totalPages = (all.length / size).ceil().clamp(1, 9999);
+          updatedPageData = ProductPageData(
+            content: firstSlice,
+            page: 0,
+            size: size,
+            totalElements: all.length,
+            totalPages: totalPages,
+            first: true,
+            last: all.length <= size,
+            count: firstSlice.length,
+          );
+        }
+        emit(state.copyWith(
+          status: ProductStatus.loaded,
+          pageData: updatedPageData,
+          allCatalogProducts: all,
+          errorMessage: null,
+          isBackgroundSyncing: false,
+        ));
+      } else {
+        emit(state.copyWith(isBackgroundSyncing: false));
       }
-    } catch (_) {}
+    } catch (e) {
+      if (state.status == ProductStatus.loading && state.products.isEmpty) {
+        emit(state.copyWith(
+          status: ProductStatus.error,
+          errorMessage: e.toString(),
+          isBackgroundSyncing: false,
+        ));
+      } else {
+        emit(state.copyWith(isBackgroundSyncing: false));
+      }
+    }
   }
 
   Future<void> _onFetchProducts(

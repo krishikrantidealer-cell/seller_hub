@@ -1163,8 +1163,13 @@ class _CollectionsViewState extends State<CollectionsView> {
         final count = state.totalCollections;
         final subCount = state.totalSubCollections;
         final activeCount = state.activeCollectionsCount;
-        final totalAssignedCount = prodState.products.where((p) => p.assignedCollections.isNotEmpty).length;
-        final mappedProducts = totalAssignedCount > 0 ? totalAssignedCount : state.totalMappedProducts;
+        final allProds = prodState.allCatalogProducts.isNotEmpty
+            ? prodState.allCatalogProducts
+            : prodState.products;
+        final totalAssignedCount = allProds.where((p) => p.assignedCollections.isNotEmpty).length;
+        final mappedProducts = prodState.isBackgroundSyncing
+            ? (totalAssignedCount > state.totalMappedProducts ? totalAssignedCount : state.totalMappedProducts)
+            : (totalAssignedCount > 0 ? totalAssignedCount : state.totalMappedProducts);
 
         final items = [
           _buildCompactMetricItem(
@@ -1364,7 +1369,10 @@ class _CollectionsViewState extends State<CollectionsView> {
     }
     final assigned = assignedProductsMap.values.toList();
     final liveProductCount = assigned.length;
-    final displayProductCount = liveProductCount > 0 ? liveProductCount : item.productCount;
+    final isSyncingProducts = context.read<ProductBloc>().state.isBackgroundSyncing;
+    final displayProductCount = isSyncingProducts
+        ? (liveProductCount > item.productCount ? liveProductCount : item.productCount)
+        : (liveProductCount > 0 ? liveProductCount : item.productCount);
     final themeColor = _getCollectionColor(item.name, item.slug);
     final themeIcon = _getCollectionIcon(item.name, item.slug);
 
@@ -1820,13 +1828,24 @@ class _CollectionsViewState extends State<CollectionsView> {
                       const Icon(Icons.inventory_2_outlined, size: 15, color: Color(0xFF059669)),
                       const SizedBox(width: 6),
                       Text(
-                        'Assigned Catalog Products (${assigned.length})',
+                        'Assigned Catalog Products ($displayProductCount)',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                           color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
                         ),
                       ),
+                      if (isSyncingProducts) ...[
+                        const SizedBox(width: 8),
+                        const SizedBox(
+                          width: 11,
+                          height: 11,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: Color(0xFF059669),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 8),

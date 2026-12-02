@@ -39,7 +39,23 @@ class ProductLocalDataSourceImpl implements ProductLocalDataSource {
     try {
       final encoded = jsonEncode(products.map((p) => p.toJson()).toList());
       await prefs.setString(_fullCatalogKey, encoded);
-    } catch (_) {}
+    } catch (_) {
+      // Browser localStorage (~5MB) can throw QuotaExceededError if old page caches linger.
+      // Clear page caches first and retry once; if still over quota, remove stale full catalog
+      // so stale counts are never served on next hard refresh.
+      try {
+        final keys = prefs.getKeys().where((k) => k.startsWith(_pageKeyPrefix)).toList();
+        for (final key in keys) {
+          await prefs.remove(key);
+        }
+        final encoded = jsonEncode(products.map((p) => p.toJson()).toList());
+        await prefs.setString(_fullCatalogKey, encoded);
+      } catch (_) {
+        try {
+          await prefs.remove(_fullCatalogKey);
+        } catch (_) {}
+      }
+    }
   }
 
   @override
@@ -65,9 +81,6 @@ class ProductLocalDataSourceImpl implements ProductLocalDataSource {
     try {
       final encoded = jsonEncode(pageData.toJson());
       await prefs.setString(_buildPageKey(page, size), encoded);
-      if (page == 0) {
-        await prefs.setString('${_pageKeyPrefix}latest', encoded);
-      }
     } catch (_) {}
   }
 

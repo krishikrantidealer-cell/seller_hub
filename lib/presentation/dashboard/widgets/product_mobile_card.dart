@@ -61,6 +61,7 @@ class ProductMobileCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 AppProductImage(
+                  key: ValueKey('mthumb_${product.id}_${product.thumbnailUrl}'),
                   imageUrl: product.thumbnailUrl,
                   fallbackUrls: product.candidateImageUrls,
                   width: 36,

@@ -74,6 +74,7 @@ class ProductTableRow extends StatelessWidget {
                   child: Row(
                     children: [
                       ProductHoverPreviewThumbnail(
+                        key: ValueKey('thumb_${product.id}_${product.thumbnailUrl}'),
                         product: product,
                         categoryColor: categoryColor,
                         size: 34,

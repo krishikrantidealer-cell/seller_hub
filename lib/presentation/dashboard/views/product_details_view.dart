@@ -1235,99 +1235,158 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     }
 
     var productToSave = updatedProduct;
-    if (_pendingDeleteImageIds.isNotEmpty && _currentProduct.id.isNotEmpty) {
+
+    Future<Product?> runDeletePending() async {
+      if (_pendingDeleteImageIds.isEmpty || _currentProduct.id.isEmpty) {
+        return productToSave;
+      }
       final deleteCompleter = Completer<Product?>();
-      try {
-        context.read<ProductBloc>().add(
-              DeleteProductImages(
-                productId: _currentProduct.id,
-                imageIds: _pendingDeleteImageIds.toList(),
-                onSuccess: (afterDelete) {
-                  if (!deleteCompleter.isCompleted) deleteCompleter.complete(afterDelete);
-                },
-                onError: (_) {
-                  if (!deleteCompleter.isCompleted) deleteCompleter.complete(null);
-                },
-              ),
-            );
-        final afterDelete = await deleteCompleter.future;
-        if (afterDelete == null) {
-          if (mounted) {
-            setState(() => _isSaving = false);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Failed to remove selected product image(s). Please try again.',
-                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-                ),
-                backgroundColor: const Color(0xFFEF4444),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                margin: const EdgeInsets.all(20),
-              ),
-            );
-          }
-          return;
-        }
-        productToSave = productToSave.copyWith(
-          images: afterDelete.images,
-          productImages: afterDelete.productImages,
-        );
-        _pendingDeleteImageIds.clear();
-      } catch (_) {
+      context.read<ProductBloc>().add(
+            DeleteProductImages(
+              productId: _currentProduct.id,
+              imageIds: _pendingDeleteImageIds.toList(),
+              onSuccess: (afterDelete) {
+                if (!deleteCompleter.isCompleted) deleteCompleter.complete(afterDelete);
+              },
+              onError: (_) {
+                if (!deleteCompleter.isCompleted) deleteCompleter.complete(null);
+              },
+            ),
+          );
+      final afterDelete = await deleteCompleter.future;
+      if (afterDelete == null) {
         if (mounted) {
           setState(() => _isSaving = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Failed to remove selected product image(s). Please try again.',
+                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+              ),
+              backgroundColor: const Color(0xFFEF4444),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              margin: const EdgeInsets.all(20),
+            ),
+          );
         }
-        return;
+        return null;
       }
+      _pendingDeleteImageIds.clear();
+      return afterDelete;
     }
 
-    if (_pendingImages.isNotEmpty && _currentProduct.id.isNotEmpty) {
+    Future<Product?> runUploadPending() async {
+      if (_pendingImages.isEmpty || _currentProduct.id.isEmpty) {
+        return productToSave;
+      }
       final uploadCompleter = Completer<Product?>();
-      try {
-        context.read<ProductBloc>().add(
-              UploadProductImages(
-                productId: _currentProduct.id,
-                filesBytes: _pendingImages.map((e) => e.bytes).toList(),
-                fileNames: _pendingImages.map((e) => e.name).toList(),
-                onSuccess: (withImages) {
-                  if (!uploadCompleter.isCompleted) uploadCompleter.complete(withImages);
-                },
-                onError: (_) {
-                  if (!uploadCompleter.isCompleted) uploadCompleter.complete(null);
-                },
-              ),
-            );
-        final withImages = await uploadCompleter.future;
-        if (withImages == null) {
-          if (mounted) {
-            setState(() => _isSaving = false);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Failed to upload product images. Please try again.',
-                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-                ),
-                backgroundColor: const Color(0xFFEF4444),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                margin: const EdgeInsets.all(20),
-              ),
-            );
-          }
-          return;
-        }
-        productToSave = productToSave.copyWith(
-          images: withImages.images,
-          productImages: withImages.productImages,
-        );
-        _pendingImages.clear();
-      } catch (_) {
+      context.read<ProductBloc>().add(
+            UploadProductImages(
+              productId: _currentProduct.id,
+              filesBytes: _pendingImages.map((e) => e.bytes).toList(),
+              fileNames: _pendingImages.map((e) => e.name).toList(),
+              onSuccess: (withImages) {
+                if (!uploadCompleter.isCompleted) uploadCompleter.complete(withImages);
+              },
+              onError: (_) {
+                if (!uploadCompleter.isCompleted) uploadCompleter.complete(null);
+              },
+            ),
+          );
+      final withImages = await uploadCompleter.future;
+      if (withImages == null) {
         if (mounted) {
           setState(() => _isSaving = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Failed to upload product images. Please try again.',
+                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
+              ),
+              backgroundColor: const Color(0xFFEF4444),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              margin: const EdgeInsets.all(20),
+            ),
+          );
         }
-        return;
+        return null;
       }
+      _pendingImages.clear();
+      return withImages;
+    }
+
+    // Upload before deleting when slots allow so replacing the last image never
+    // drops backend productImages to 0 (which forces status=INACTIVE / available=false).
+    final uploadFirst =
+        (_currentProduct.productImages.length + _pendingImages.length) <= 6;
+    try {
+      if (uploadFirst) {
+        if (_pendingImages.isNotEmpty) {
+          final afterUpload = await runUploadPending();
+          if (afterUpload == null) return;
+          productToSave = productToSave.copyWith(
+            images: afterUpload.images,
+            productImages: afterUpload.productImages,
+          );
+          _currentProduct = _currentProduct.copyWith(
+            images: afterUpload.images,
+            productImages: afterUpload.productImages,
+          );
+        }
+        if (_pendingDeleteImageIds.isNotEmpty) {
+          final afterDelete = await runDeletePending();
+          if (afterDelete == null) return;
+          productToSave = productToSave.copyWith(
+            images: afterDelete.images,
+            productImages: afterDelete.productImages,
+            isAvailable: afterDelete.productImages.isEmpty
+                ? false
+                : productToSave.isAvailable,
+          );
+          _currentProduct = _currentProduct.copyWith(
+            images: afterDelete.images,
+            productImages: afterDelete.productImages,
+            isAvailable: afterDelete.productImages.isEmpty
+                ? false
+                : _currentProduct.isAvailable,
+          );
+        }
+      } else {
+        if (_pendingDeleteImageIds.isNotEmpty) {
+          final afterDelete = await runDeletePending();
+          if (afterDelete == null) return;
+          productToSave = productToSave.copyWith(
+            images: afterDelete.images,
+            productImages: afterDelete.productImages,
+            isAvailable: afterDelete.productImages.isEmpty
+                ? false
+                : productToSave.isAvailable,
+          );
+          _currentProduct = _currentProduct.copyWith(
+            images: afterDelete.images,
+            productImages: afterDelete.productImages,
+          );
+        }
+        if (_pendingImages.isNotEmpty) {
+          final afterUpload = await runUploadPending();
+          if (afterUpload == null) return;
+          productToSave = productToSave.copyWith(
+            images: afterUpload.images,
+            productImages: afterUpload.productImages,
+          );
+          _currentProduct = _currentProduct.copyWith(
+            images: afterUpload.images,
+            productImages: afterUpload.productImages,
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+      return;
     }
 
     final saved = await widget.onProductUpdated?.call(productToSave) ?? true;
@@ -3579,13 +3638,13 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   }
 
   Future<void> _pickProductImages() async {
-    const maxImages = 5;
+    const maxImages = 6;
     final currentTotal = _remainingExistingImageCount(_currentProduct) + _pendingImages.length;
     if (currentTotal >= maxImages) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Maximum of 5 product images allowed. Please remove an image before adding more.'),
+            content: Text('Maximum of 6 product images allowed. Please remove an image before adding more.'),
             backgroundColor: Color(0xFFDC2626),
           ),
         );
@@ -3612,7 +3671,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         if (files.length > remainingSlots && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Added $remainingSlots image(s). Maximum limit of 5 product images reached.'),
+              content: Text('Added $remainingSlots image(s). Maximum limit of 6 product images reached.'),
               backgroundColor: const Color(0xFFF59E0B),
             ),
           );
@@ -4189,28 +4248,28 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
               runSpacing: 8,
               children: [
                 OutlinedButton.icon(
-                  onPressed: totalImagesCount >= 5 ? null : _pickProductImages,
+                  onPressed: totalImagesCount >= 6 ? null : _pickProductImages,
                   icon: Icon(
-                    totalImagesCount >= 5
+                    totalImagesCount >= 6
                         ? Icons.check_circle_outline_rounded
                         : Icons.add_photo_alternate_outlined,
                     size: 15,
                   ),
                   label: Text(
-                    totalImagesCount >= 5
-                        ? 'Max 5/5 Images'
-                        : 'Add Image ($totalImagesCount/5)',
+                    totalImagesCount >= 6
+                        ? 'Max 6/6 Images'
+                        : 'Add Image ($totalImagesCount/6)',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: totalImagesCount >= 5
+                    foregroundColor: totalImagesCount >= 6
                         ? const Color(0xFF64748B)
                         : const Color(0xFF059669),
                     side: BorderSide(
-                      color: totalImagesCount >= 5
+                      color: totalImagesCount >= 6
                           ? borderColor
                           : const Color(0xFF059669),
                     ),

@@ -64,15 +64,18 @@ class WebSocketService {
       final effectiveToken = token ?? await storage.getAccessToken();
       final effectiveUserId = userId ?? await storage.getUserId();
 
+      final hasAuth = effectiveToken != null && effectiveToken.isNotEmpty;
       final wsUri = _resolveWebSocketUri(
         customUrl: customUrl,
-        token: effectiveToken,
         userId: effectiveUserId,
       );
 
-      debugPrint('[SellerHub WS] Connecting to $wsUri');
+      debugPrint('[SellerHub WS] Connecting to $wsUri (auth: $hasAuth)');
 
-      _channel = WebSocketChannel.connect(wsUri);
+      _channel = WebSocketChannel.connect(
+        wsUri,
+        protocols: hasAuth ? [effectiveToken] : null,
+      );
 
       _subscription = _channel!.stream.listen(
         (message) {
@@ -109,7 +112,7 @@ class WebSocketService {
     return WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding');
   }
 
-  Uri _resolveWebSocketUri({String? customUrl, String? token, String? userId}) {
+  Uri _resolveWebSocketUri({String? customUrl, String? userId}) {
     if (customUrl != null && customUrl.isNotEmpty) {
       return Uri.parse(customUrl);
     }
@@ -126,7 +129,6 @@ class WebSocketService {
 
     final queryParams = <String, String>{};
     if (userId != null && userId.isNotEmpty) queryParams['userId'] = userId;
-    if (token != null && token.isNotEmpty) queryParams['token'] = token;
 
     return Uri(
       scheme: wsProtocol,

@@ -25,6 +25,7 @@ class OrderDetailView extends StatefulWidget {
 
 class _OrderDetailViewState extends State<OrderDetailView> {
   bool _isBusy = false;
+  bool _isRefreshing = false;
 
   MarketplaceOrder get order => widget.order;
   VoidCallback get onBack => widget.onBack;
@@ -39,7 +40,8 @@ class _OrderDetailViewState extends State<OrderDetailView> {
   }
 
   Future<void> _refreshOrderFromBackend() async {
-    if (order.id.trim().isEmpty) return;
+    if (order.id.trim().isEmpty || _isRefreshing) return;
+    setState(() => _isRefreshing = true);
     try {
       final res = await InjectionContainer.instance.apiClient.get(
         ApiEndpoints.adminOrderById(order.id),
@@ -52,6 +54,8 @@ class _OrderDetailViewState extends State<OrderDetailView> {
       }
     } catch (_) {
       // Keep current snapshot on transient error
+    } finally {
+      if (mounted) setState(() => _isRefreshing = false);
     }
   }
 

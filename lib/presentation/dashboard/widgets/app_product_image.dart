@@ -137,12 +137,15 @@ class _AppProductImageState extends State<AppProductImage> {
                   return Container(
                     color: widget.backgroundColor ?? defaultBg,
                     alignment: Alignment.center,
-                    child: Icon(
-                      widget.fallbackIcon,
-                      size: (widget.width < 36 ? 16 : 20),
-                      color: isDark
-                          ? const Color(0xFF475569)
-                          : const Color(0xFFCBD5E1),
+                    child: const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.6,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Color(0xFF059669),
+                        ),
+                      ),
                     ),
                   );
                 }

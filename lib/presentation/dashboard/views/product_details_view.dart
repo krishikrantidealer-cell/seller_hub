@@ -4139,6 +4139,37 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                         ),
                       ),
                     ),
+                  if (_isSaving &&
+                      (_pendingImages.isNotEmpty ||
+                          _pendingDeleteImageIds.isNotEmpty))
+                    Positioned.fill(
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.48),
+                        alignment: Alignment.center,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Updating images...',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

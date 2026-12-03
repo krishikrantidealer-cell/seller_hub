@@ -284,6 +284,54 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
+                if (order.orderStatus.toUpperCase() == 'PENDING')
+                  OutlinedButton.icon(
+                    onPressed: _isBusy
+                        ? null
+                        : () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: Text('Cancel Order ${order.orderNumber}?', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
+                                content: Text(
+                                  'This will cancel the pending order, release reserved stock, and cancel it in Shiprocket.',
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('Keep Order'),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFDC2626),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    child: const Text('Yes, Cancel'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed == true) {
+                              await _runOrderPostAction(
+                                path: ApiEndpoints.adminOrderCancel(order.id),
+                                successMessage: 'Order ${order.orderNumber} cancelled.',
+                              );
+                            }
+                          },
+                    icon: const Icon(Icons.cancel_outlined, size: 16),
+                    label: Text(
+                      'Cancel Order',
+                      style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFDC2626),
+                      side: const BorderSide(color: Color(0xFFDC2626)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
                 if (order.orderStatus.toUpperCase() != 'DELIVERED' &&
                     order.orderStatus.toUpperCase() != 'CANCELLED')
                   OutlinedButton.icon(

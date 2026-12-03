@@ -301,11 +301,20 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     String productId,
     List<String> imageIds,
   ) async {
-    await _apiClient.delete(
-      ApiEndpoints.adminProductImages(productId),
-      body: {'imageIds': imageIds},
-      requiresAuth: true,
-    );
+    try {
+      await _apiClient.delete(
+        ApiEndpoints.adminProductImages(productId),
+        body: {'imageIds': imageIds},
+        requiresAuth: true,
+      );
+    } on ApiException catch (e) {
+      // If the image ID was already removed on the server (404), continue to
+      // fetch the fresh product state so the UI reconciles cleanly instead of
+      // getting stuck on a stale local image ID.
+      if (e.statusCode != 404) {
+        rethrow;
+      }
+    }
 
     final response = await _apiClient.get(
       ApiEndpoints.adminProduct(productId),

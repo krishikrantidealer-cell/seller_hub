@@ -1240,27 +1240,29 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       if (_pendingDeleteImageIds.isEmpty || _currentProduct.id.isEmpty) {
         return productToSave;
       }
-      final deleteCompleter = Completer<Product?>();
+      final deleteCompleter = Completer<(Product?, String?)>();
       context.read<ProductBloc>().add(
             DeleteProductImages(
               productId: _currentProduct.id,
               imageIds: _pendingDeleteImageIds.toList(),
               onSuccess: (afterDelete) {
-                if (!deleteCompleter.isCompleted) deleteCompleter.complete(afterDelete);
+                if (!deleteCompleter.isCompleted) deleteCompleter.complete((afterDelete, null));
               },
-              onError: (_) {
-                if (!deleteCompleter.isCompleted) deleteCompleter.complete(null);
+              onError: (err) {
+                if (!deleteCompleter.isCompleted) deleteCompleter.complete((null, err));
               },
             ),
           );
-      final afterDelete = await deleteCompleter.future;
+      final (afterDelete, deleteErr) = await deleteCompleter.future;
       if (afterDelete == null) {
         if (mounted) {
           setState(() => _isSaving = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Failed to remove selected product image(s). Please try again.',
+                deleteErr != null && deleteErr.isNotEmpty
+                    ? 'Failed to remove image(s): $deleteErr'
+                    : 'Failed to remove selected product image(s). Please try again.',
                 style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
               ),
               backgroundColor: const Color(0xFFEF4444),

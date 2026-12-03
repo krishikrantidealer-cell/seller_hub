@@ -240,7 +240,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
                 _buildCompactKpiCard(
                   keyId: 'transit',
                   width: cardWidth,
-                  label: 'VELOCITY TRANSIT',
+                  label: 'SHIPROCKET TRANSIT',
                   valueTarget: inTransitCount.toDouble(),
                   isCurrency: false,
                   meta: '$deliveredCount delivered • $rtoOrCancelledCount RTO / cancelled',
@@ -260,7 +260,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
 
         const SizedBox(height: 12),
 
-        // 3. Main Aligned Workspace: Priority Dispatch Queue (Left 7) + Velocity & Pipeline (Right 5)
+        // 3. Main Aligned Workspace: Priority Dispatch Queue (Left 7) + Sales & Pipeline (Right 5)
         LayoutBuilder(
           builder: (context, constraints) {
             final twoCol = constraints.maxWidth >= 920;
@@ -272,7 +272,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
               cardShadow: cardShadow,
               orders: priorityOrders.take(6).toList(),
             );
-            final analyticsCard = _buildVelocityAndPipelineCard(
+            final analyticsCard = _buildSalesAndPipelineCard(
               isDark: isDark,
               surfaceColor: softWhite,
               insetSurface: insetSurface,
@@ -397,7 +397,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
                     _buildAlertChip('$pendingCount Pending Confirm', const Color(0xFFD97706), widget.onNavigateToOrders),
                   if (awaitingBookingCount > 0) ...[
                     const SizedBox(width: 6),
-                    _buildAlertChip('$awaitingBookingCount Awaiting Velocity', const Color(0xFF0284C7), widget.onNavigateToOrders),
+                    _buildAlertChip('$awaitingBookingCount Awaiting Shiprocket AWB', const Color(0xFF0284C7), widget.onNavigateToOrders),
                   ],
                   if (lowStockCount > 0) ...[
                     const SizedBox(width: 6),
@@ -769,7 +769,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
     );
   }
 
-  Widget _buildVelocityAndPipelineCard({
+  Widget _buildSalesAndPipelineCard({
     required bool isDark,
     required Color surfaceColor,
     required Color insetSurface,
@@ -829,7 +829,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '7-Day Velocity',
+                '7-Day Sales',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w800,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:seller_hub/core/constants/api_endpoints.dart';
 import 'package:seller_hub/core/di/injection_container.dart';
@@ -28,6 +29,31 @@ class _OrderDetailViewState extends State<OrderDetailView> {
   MarketplaceOrder get order => widget.order;
   VoidCallback get onBack => widget.onBack;
   ValueChanged<MarketplaceOrder>? get onOrderUpdated => widget.onOrderUpdated;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshOrderFromBackend();
+    });
+  }
+
+  Future<void> _refreshOrderFromBackend() async {
+    if (order.id.trim().isEmpty) return;
+    try {
+      final res = await InjectionContainer.instance.apiClient.get(
+        ApiEndpoints.adminOrderById(order.id),
+        requiresAuth: true,
+      );
+      final data = res['data'];
+      if (data is Map && mounted) {
+        final updated = MarketplaceOrder.fromBackendJson(Map<String, dynamic>.from(data));
+        onOrderUpdated?.call(updated);
+      }
+    } catch (_) {
+      // Keep current snapshot on transient error
+    }
+  }
 
   Future<void> _runOrderPostAction({
     required String path,
@@ -258,8 +284,7 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
-                if (order.shippingAddress.trackingNumber.trim().isNotEmpty &&
-                    order.orderStatus.toUpperCase() != 'DELIVERED' &&
+                if (order.orderStatus.toUpperCase() != 'DELIVERED' &&
                     order.orderStatus.toUpperCase() != 'CANCELLED')
                   OutlinedButton.icon(
                     onPressed: _isBusy
@@ -544,6 +569,26 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                           highlightColor: order.hasLabel ? const Color(0xFF059669) : const Color(0xFFD97706),
                         ),
                         _buildMetaItem('SELLER', order.sellerName, isDark, highlightColor: const Color(0xFF2563EB)),
+                        if (order.shippingAddress.trackingNumber.trim().isNotEmpty)
+                          InkWell(
+                            onTap: () {
+                              final url = 'https://shiprocket.co/tracking/${order.shippingAddress.trackingNumber.trim()}';
+                              Clipboard.setData(ClipboardData(text: url));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Tracking link copied: $url', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
+                                  backgroundColor: const Color(0xFF2563EB),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            },
+                            child: _buildMetaItem(
+                              'TRACKING LINK (CLICK TO COPY)',
+                              'shiprocket.co/tracking/${order.shippingAddress.trackingNumber.trim()}',
+                              isDark,
+                              highlightColor: const Color(0xFF2563EB),
+                            ),
+                          ),
                         if (order.rtoReason.isNotEmpty)
                           _buildMetaItem('RTO REASON', order.rtoReason, isDark, highlightColor: const Color(0xFFEA580C)),
                       ],
@@ -618,25 +663,26 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                         child: Row(
                           children: [
                             Container(
-                              width: 40,
-                              height: 40,
+                              width: 44,
+                              height: 44,
+                              padding: const EdgeInsets.all(3),
                               clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF059669).withValues(alpha: 0.1),
+                                color: Colors.white,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(color: borderColor),
                               ),
                               child: item.imageUrl.trim().isNotEmpty
                                   ? Image.network(
                                       item.imageUrl,
-                                      fit: BoxFit.cover,
+                                      fit: BoxFit.contain,
                                       errorBuilder: (_, _, _) => const Icon(
-                                        Icons.agriculture_rounded,
+                                        Icons.eco_rounded,
                                         color: Color(0xFF059669),
                                         size: 18,
                                       ),
                                     )
-                                  : const Icon(Icons.agriculture_rounded, color: Color(0xFF059669), size: 18),
+                                  : const Icon(Icons.eco_rounded, color: Color(0xFF059669), size: 18),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -682,7 +728,9 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${item.packSize} ${item.unit} ${item.packUnit}',
+                              item.packUnit.trim().isNotEmpty
+                                  ? item.packUnit
+                                  : '${item.packSize} ${item.unit}',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10.5,
                                 color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),

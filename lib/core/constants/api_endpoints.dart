@@ -11,6 +11,7 @@ class ApiEndpoints {
 
   /// Orders
   static const String adminOrders = '/api/v1/admin/orders';
+  static String adminOrderById(String orderId) => '/api/v1/admin/orders/$orderId';
   static String adminCreateOrderForCustomer(String customerId) =>
       '/api/v1/admin/orders/customers/$customerId/create';
   static String adminOrderConfirm(String orderId) => '/api/v1/admin/orders/$orderId/confirm';

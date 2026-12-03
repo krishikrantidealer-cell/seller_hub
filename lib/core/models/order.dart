@@ -543,6 +543,20 @@ class MarketplaceOrder extends Equatable {
       final qty = toInt(m['quantity'], 1);
       final unitPrice = toDouble(m['unitPrice']);
       final lineTotal = toDouble(m['lineTotal']);
+      String resolveProductImage(dynamic raw) {
+        final s = raw?.toString().trim() ?? '';
+        if (s.isEmpty) return '';
+        if (s.startsWith('http://') || s.startsWith('https://')) return s;
+        final clean = s.startsWith('/') ? s.substring(1) : s;
+        return 'https://storage.googleapis.com/sellerhub-prod-media-us/$clean';
+      }
+      final resolvedImg = [
+        prodSnap['imageUrl'],
+        prodSnap['thumbnailUrl'],
+        prodSnap['imageObjectName'],
+        varSnap['imageUrl'],
+        m['imageUrl'],
+      ].map(resolveProductImage).firstWhere((u) => u.isNotEmpty, orElse: () => '');
       parsedItems.add(
         OrderItem(
           id: m['itemOrderId']?.toString() ?? m['id']?.toString() ?? '',
@@ -566,11 +580,7 @@ class MarketplaceOrder extends Equatable {
           sellerWillGet: toDouble(m['sellerWillGet']) > 0
               ? toDouble(m['sellerWillGet'])
               : (toDouble(varSnap['swg']) * qty),
-          imageUrl: prodSnap['imageUrl']?.toString() ??
-              prodSnap['thumbnailUrl']?.toString() ??
-              varSnap['imageUrl']?.toString() ??
-              m['imageUrl']?.toString() ??
-              '',
+          imageUrl: resolvedImg,
         ),
       );
     }

@@ -814,7 +814,9 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
       productBloc = context.watch<ProductBloc>();
     } catch (_) {}
     final productState = productBloc?.state ?? const ProductState();
-    final isLoading = productState.status == ProductStatus.loading;
+    final isLoading = productState.status == ProductStatus.loading &&
+        productState.allCatalogProducts.isEmpty &&
+        widget.products.isEmpty;
     final hasError = productState.status == ProductStatus.error;
 
     // Use complete catalog list across all pages when available, otherwise widget.products

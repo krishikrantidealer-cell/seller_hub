@@ -133,7 +133,10 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
           isBackgroundSyncing: false,
         ));
       } else {
-        emit(state.copyWith(isBackgroundSyncing: false));
+        emit(state.copyWith(
+          status: state.status == ProductStatus.loading ? ProductStatus.loaded : state.status,
+          isBackgroundSyncing: false,
+        ));
       }
     } catch (e) {
       if (state.status == ProductStatus.loading && state.products.isEmpty) {
@@ -143,7 +146,10 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
           isBackgroundSyncing: false,
         ));
       } else {
-        emit(state.copyWith(isBackgroundSyncing: false));
+        emit(state.copyWith(
+          status: state.status == ProductStatus.loading ? ProductStatus.loaded : state.status,
+          isBackgroundSyncing: false,
+        ));
       }
     }
   }

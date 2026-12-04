@@ -14,6 +14,7 @@ abstract class ProductRemoteDataSource {
     required List<String> collectionIds,
     required List<String> subCollectionIds,
   });
+  Future<int> bulkAssignCollections(List<Map<String, dynamic>> updates);
   Future<Product> createProduct(Map<String, dynamic> productPayload);
   Future<Product> updateProduct(String productId, Map<String, dynamic> productPayload);
   Future<void> deleteProductPermanently(String productId);
@@ -122,6 +123,21 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     throw const ApiException(
       message: 'Unexpected product collections response format from server.',
     );
+  }
+
+  @override
+  Future<int> bulkAssignCollections(List<Map<String, dynamic>> updates) async {
+    if (updates.isEmpty) return 0;
+    final response = await _apiClient.put(
+      ApiEndpoints.adminProductsBulkCollections,
+      body: {'updates': updates},
+      requiresAuth: true,
+    );
+    final rawData = response['data'];
+    if (rawData is Map && rawData['updatedCount'] is num) {
+      return (rawData['updatedCount'] as num).toInt();
+    }
+    return updates.length;
   }
 
   @override

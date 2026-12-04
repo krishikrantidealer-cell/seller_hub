@@ -91,6 +91,11 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
+  Future<int> bulkAssignCollections(List<Map<String, dynamic>> updates) async {
+    return remoteDataSource.bulkAssignCollections(updates);
+  }
+
+  @override
   Future<Product> createProduct(Product product) async {
     final created = await remoteDataSource.createProduct(
       product.toAdminCreatePayload(),

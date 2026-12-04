@@ -29,6 +29,9 @@ abstract class ProductRepository {
     required List<String> subCollectionIds,
   });
 
+  /// Bulk assign/unassign storefront collections for multiple products in one request
+  Future<int> bulkAssignCollections(List<Map<String, dynamic>> updates);
+
   /// Create / assign a product to a seller via POST /api/v1/admin/products
   Future<Product> createProduct(Product product);
 

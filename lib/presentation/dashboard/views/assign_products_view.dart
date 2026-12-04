@@ -151,6 +151,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
         ? prodState.allCatalogProducts
         : prodState.products;
     final collectionSubIds = widget.collection.subCollections.map((s) => s.id).toSet();
+    final List<Map<String, dynamic>> bulkUpdates = [];
     int modifiedCount = 0;
 
     for (final product in allProducts) {
@@ -208,13 +209,35 @@ class _AssignProductsViewState extends State<AssignProductsView> {
         final rootIds = currentCollections.where((id) => allKnownRootIds.contains(id)).toList();
         final subIds = currentCollections.where((id) => allKnownSubIds.contains(id)).toList();
 
-        productBloc.add(
-          AssignProductCollections(
-            productId: product.id,
-            collectionIds: rootIds,
-            subCollectionIds: subIds,
-          ),
-        );
+        bulkUpdates.add({
+          'productId': product.id,
+          'collectionIds': rootIds,
+          'subCollectionIds': subIds,
+        });
+      }
+    }
+
+    if (bulkUpdates.isNotEmpty) {
+      try {
+        await productBloc.productRepository.bulkAssignCollections(bulkUpdates);
+        productBloc.add(const FetchAllCatalogProducts());
+      } catch (e) {
+        if (mounted) {
+          setState(() => _isSaving = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Failed to update assignments: ${e.toString().replaceFirst('Exception: ', '')}',
+                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, color: Colors.white),
+              ),
+              backgroundColor: const Color(0xFFDC2626),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              margin: const EdgeInsets.all(20),
+            ),
+          );
+        }
+        return;
       }
     }
 

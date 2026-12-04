@@ -47,18 +47,32 @@ class _AssignProductsViewState extends State<AssignProductsView> {
       });
     });
 
-    // Populate initial selections from ALL catalog products currently assigned to this collection
+    // Populate initial selections from ALL catalog products for the active target
     final prodState = context.read<ProductBloc>().state;
     final products = prodState.allCatalogProducts.isNotEmpty
         ? prodState.allCatalogProducts
         : prodState.products;
-    final allCollectionIds = {
-      widget.collection.id,
-      ...widget.collection.subCollections.map((s) => s.id),
-    };
+    _syncSelectionForTarget(products);
+  }
 
+  Set<String> get _activeTargetIds {
+    if (_selectedSubCollectionId != null) {
+      return {_selectedSubCollectionId!};
+    }
+    if (widget.collection.subCollections.isEmpty) {
+      return {
+        widget.collection.id,
+        ...widget.collection.subCollections.map((s) => s.id),
+      };
+    }
+    return {widget.collection.id};
+  }
+
+  void _syncSelectionForTarget(List<Product> products) {
+    final targetIds = _activeTargetIds;
+    _selectedProductIds.clear();
     for (final p in products) {
-      if (p.assignedCollections.any((id) => allCollectionIds.contains(id))) {
+      if (p.assignedCollections.any((id) => targetIds.contains(id))) {
         _selectedProductIds.add(p.id);
       }
     }
@@ -140,34 +154,43 @@ class _AssignProductsViewState extends State<AssignProductsView> {
     int modifiedCount = 0;
 
     for (final product in allProducts) {
-      final wasAssigned = product.assignedCollections.contains(widget.collection.id) ||
-          product.assignedCollections.any((id) => collectionSubIds.contains(id));
+      final wasAssigned = _selectedSubCollectionId != null
+          ? product.assignedCollections.contains(_selectedSubCollectionId!)
+          : (widget.collection.subCollections.isEmpty
+              ? (product.assignedCollections.contains(widget.collection.id) ||
+                  product.assignedCollections.any((id) => collectionSubIds.contains(id)))
+              : product.assignedCollections.contains(widget.collection.id));
       final isNowSelected = _selectedProductIds.contains(product.id);
 
-      if (wasAssigned != isNowSelected ||
-          (_selectedSubCollectionId != null && isNowSelected && !product.assignedCollections.contains(_selectedSubCollectionId))) {
+      if (wasAssigned != isNowSelected) {
         modifiedCount++;
 
         // Calculate updated collectionIds and subCollectionIds for this product
         final currentCollections = List<String>.from(product.assignedCollections);
 
         if (isNowSelected) {
-          // If sub-collection chosen and includeRoot is false, map to sub-collection only
-          if (_selectedSubCollectionId == null || _includeRootCollection) {
+          if (_selectedSubCollectionId == null) {
             if (!currentCollections.contains(widget.collection.id)) {
               currentCollections.add(widget.collection.id);
             }
           } else {
-            currentCollections.remove(widget.collection.id);
-          }
-
-          if (_selectedSubCollectionId != null && !currentCollections.contains(_selectedSubCollectionId)) {
-            currentCollections.add(_selectedSubCollectionId!);
+            if (_includeRootCollection && !currentCollections.contains(widget.collection.id)) {
+              currentCollections.add(widget.collection.id);
+            }
+            if (!currentCollections.contains(_selectedSubCollectionId!)) {
+              currentCollections.add(_selectedSubCollectionId!);
+            }
           }
         } else {
-          // Remove root and its subcollections
-          currentCollections.remove(widget.collection.id);
-          currentCollections.removeWhere((id) => collectionSubIds.contains(id));
+          if (_selectedSubCollectionId != null) {
+            // Remove only the selected sub-collection, preserving other sub-collections
+            currentCollections.remove(_selectedSubCollectionId!);
+          } else {
+            currentCollections.remove(widget.collection.id);
+            if (widget.collection.subCollections.isEmpty) {
+              currentCollections.removeWhere((id) => collectionSubIds.contains(id));
+            }
+          }
         }
 
         // Separate root vs sub collection ids using all known collections in state
@@ -250,10 +273,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
         }
         final sortedSellers = sellers.toList()..sort();
 
-        final allCollectionIds = {
-          widget.collection.id,
-          ...widget.collection.subCollections.map((s) => s.id),
-        };
+        final activeTargetIds = _activeTargetIds;
 
         // Filter products
         final filteredProducts = allProducts.where((p) {
@@ -280,7 +300,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
           }
 
           // 4. Assignment Filter
-          final isAssigned = p.assignedCollections.any((id) => allCollectionIds.contains(id)) || _selectedProductIds.contains(p.id);
+          final isAssigned = p.assignedCollections.any((id) => activeTargetIds.contains(id)) || _selectedProductIds.contains(p.id);
           if (_selectedAssignmentFilter == 'Assigned' && !isAssigned) {
             return false;
           } else if (_selectedAssignmentFilter == 'Unassigned' && isAssigned) {
@@ -300,7 +320,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
         }).toList();
 
         final assignedCount = allProducts.where((p) =>
-            p.assignedCollections.any((id) => allCollectionIds.contains(id)) ||
+            p.assignedCollections.any((id) => activeTargetIds.contains(id)) ||
             _selectedProductIds.contains(p.id)).length;
         final unassignedCount = allProducts.length - assignedCount;
 
@@ -519,7 +539,12 @@ class _AssignProductsViewState extends State<AssignProductsView> {
                                     selected: _selectedSubCollectionId == null,
                                     selectedColor: const Color(0xFF059669),
                                     onSelected: (val) {
-                                      if (val) setState(() => _selectedSubCollectionId = null);
+                                      if (val) {
+                                        setState(() {
+                                          _selectedSubCollectionId = null;
+                                          _syncSelectionForTarget(allProducts);
+                                        });
+                                      }
                                     },
                                   ),
                                   const SizedBox(width: 8),
@@ -542,6 +567,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
                                         onSelected: (val) {
                                           setState(() {
                                             _selectedSubCollectionId = val ? sub.id : null;
+                                            _syncSelectionForTarget(allProducts);
                                           });
                                         },
                                       ),
@@ -996,7 +1022,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
                         itemBuilder: (context, index) {
                           final product = filteredProducts[index];
                           final isSelected = _selectedProductIds.contains(product.id);
-                          final isOriginallyAssigned = product.assignedCollections.any((id) => allCollectionIds.contains(id));
+                          final isOriginallyAssigned = product.assignedCollections.any((id) => activeTargetIds.contains(id));
                           final catColor = _getCategoryColor(product.category);
 
                           return Material(

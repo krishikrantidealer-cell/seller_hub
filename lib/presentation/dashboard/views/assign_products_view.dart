@@ -32,11 +32,13 @@ class _AssignProductsViewState extends State<AssignProductsView> {
   String _searchQuery = '';
   bool _isSaving = false;
 
-  // Filters
+  // Filters & Pagination
   String _selectedCategoryFilter = 'All';
   String _selectedSellerFilter = 'All Sellers';
   String _selectedAssignmentFilter = 'All';
   String _selectedStockFilter = 'All Stock';
+  int _currentPage = 0;
+  int _pageSize = 50;
 
   @override
   void initState() {
@@ -44,6 +46,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
     _searchController.addListener(() {
       setState(() {
         _searchQuery = _searchController.text.trim().toLowerCase();
+        _currentPage = 0;
       });
     });
 
@@ -137,6 +140,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
       _selectedSellerFilter = 'All Sellers';
       _selectedAssignmentFilter = 'All';
       _selectedStockFilter = 'All Stock';
+      _currentPage = 0;
     });
   }
 
@@ -352,6 +356,13 @@ class _AssignProductsViewState extends State<AssignProductsView> {
             _selectedSellerFilter != 'All Sellers' ||
             _selectedAssignmentFilter != 'All' ||
             _selectedStockFilter != 'All Stock';
+
+        final totalFiltered = filteredProducts.length;
+        final totalPages = totalFiltered == 0 ? 1 : (totalFiltered / _pageSize).ceil();
+        final safePage = _currentPage.clamp(0, totalPages - 1);
+        final startIdx = safePage * _pageSize;
+        final endIdx = (startIdx + _pageSize).clamp(0, totalFiltered);
+        final pagedProducts = filteredProducts.sublist(startIdx, endIdx);
 
         return Scaffold(
           backgroundColor: bgColor,
@@ -939,7 +950,9 @@ class _AssignProductsViewState extends State<AssignProductsView> {
                     Row(
                       children: [
                         Text(
-                          'Showing ${filteredProducts.length} of ${allProducts.length} products',
+                          totalFiltered == 0
+                              ? 'Showing 0 of ${allProducts.length} products'
+                              : 'Showing ${startIdx + 1}–$endIdx of $totalFiltered products',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -1040,10 +1053,10 @@ class _AssignProductsViewState extends State<AssignProductsView> {
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                        itemCount: filteredProducts.length,
+                        itemCount: pagedProducts.length,
                         separatorBuilder: (_, index) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
-                          final product = filteredProducts[index];
+                          final product = pagedProducts[index];
                           final isSelected = _selectedProductIds.contains(product.id);
                           final isOriginallyAssigned = product.assignedCollections.any((id) => activeTargetIds.contains(id));
                           final catColor = _getCategoryColor(product.category);
@@ -1251,6 +1264,85 @@ class _AssignProductsViewState extends State<AssignProductsView> {
                         },
                       ),
               ),
+              if (totalFiltered > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: surfaceColor,
+                    border: Border(top: BorderSide(color: borderColor)),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        'Per page:',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      DropdownButtonHideUnderline(
+                        child: DropdownButton<int>(
+                          value: _pageSize,
+                          dropdownColor: surfaceColor,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 25, child: Text('25')),
+                            DropdownMenuItem(value: 50, child: Text('50')),
+                            DropdownMenuItem(value: 100, child: Text('100')),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() {
+                                _pageSize = val;
+                                _currentPage = 0;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Page ${safePage + 1} of $totalPages',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      IconButton(
+                        tooltip: 'First page',
+                        onPressed: safePage > 0 ? () => setState(() => _currentPage = 0) : null,
+                        icon: const Icon(Icons.first_page_rounded, size: 18),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      IconButton(
+                        tooltip: 'Previous page',
+                        onPressed: safePage > 0 ? () => setState(() => _currentPage = safePage - 1) : null,
+                        icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      IconButton(
+                        tooltip: 'Next page',
+                        onPressed: safePage + 1 < totalPages ? () => setState(() => _currentPage = safePage + 1) : null,
+                        icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      IconButton(
+                        tooltip: 'Last page',
+                        onPressed: safePage + 1 < totalPages ? () => setState(() => _currentPage = totalPages - 1) : null,
+                        icon: const Icon(Icons.last_page_rounded, size: 18),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         );

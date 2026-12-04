@@ -47,8 +47,11 @@ class _AssignProductsViewState extends State<AssignProductsView> {
       });
     });
 
-    // Populate initial selections from products currently assigned to this collection
-    final products = context.read<ProductBloc>().state.products;
+    // Populate initial selections from ALL catalog products currently assigned to this collection
+    final prodState = context.read<ProductBloc>().state;
+    final products = prodState.allCatalogProducts.isNotEmpty
+        ? prodState.allCatalogProducts
+        : prodState.products;
     final allCollectionIds = {
       widget.collection.id,
       ...widget.collection.subCollections.map((s) => s.id),
@@ -129,7 +132,10 @@ class _AssignProductsViewState extends State<AssignProductsView> {
     });
 
     final productBloc = context.read<ProductBloc>();
-    final allProducts = productBloc.state.products;
+    final prodState = productBloc.state;
+    final allProducts = prodState.allCatalogProducts.isNotEmpty
+        ? prodState.allCatalogProducts
+        : prodState.products;
     final collectionSubIds = widget.collection.subCollections.map((s) => s.id).toSet();
     int modifiedCount = 0;
 

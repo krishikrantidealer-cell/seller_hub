@@ -1,0 +1,510 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../core/models/partner_lead.dart';
+import '../../../data/services/partner_lead_api_service.dart';
+
+class PartnerLeadsView extends StatefulWidget {
+  const PartnerLeadsView({super.key});
+
+  @override
+  State<PartnerLeadsView> createState() => _PartnerLeadsViewState();
+}
+
+class _PartnerLeadsViewState extends State<PartnerLeadsView> {
+  final _api = PartnerLeadApiService.instance;
+  final _searchCtrl = TextEditingController();
+
+  List<PartnerLead> _leads = [];
+  bool _loading = true;
+  String? _error;
+  String _statusFilter = 'ALL';
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _searchCtrl.addListener(() {
+      setState(() => _query = _searchCtrl.text.trim().toLowerCase());
+    });
+    _loadLeads();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadLeads() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await _api.listLeads();
+      if (!mounted) return;
+      setState(() {
+        _leads = list;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _updateStatus(PartnerLead lead, String nextStatus) async {
+    try {
+      final updated = await _api.updateLead(lead.id, status: nextStatus);
+      if (!mounted) return;
+      setState(() {
+        final idx = _leads.indexWhere((e) => e.id == lead.id);
+        if (idx >= 0) _leads[idx] = updated;
+      });
+      _showToast('Marked ${lead.companyName} as $nextStatus');
+    } catch (e) {
+      _showToast('Failed to update status: $e', isError: true);
+    }
+  }
+
+  Future<void> _editNotes(PartnerLead lead) async {
+    final ctrl = TextEditingController(text: lead.notes);
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Notes for ${lead.companyName}', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            controller: ctrl,
+            maxLines: 4,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Add follow-up remarks, call outcome, etc.',
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
+            child: const Text('Save Notes'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (saved == null) return;
+    try {
+      final updated = await _api.updateLead(lead.id, notes: saved);
+      if (!mounted) return;
+      setState(() {
+        final idx = _leads.indexWhere((e) => e.id == lead.id);
+        if (idx >= 0) _leads[idx] = updated;
+      });
+      _showToast('Notes saved');
+    } catch (e) {
+      _showToast('Failed to save notes: $e', isError: true);
+    }
+  }
+
+  Future<void> _deleteLead(PartnerLead lead) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Partner Lead?'),
+        content: Text('Remove inquiry from ${lead.name} (${lead.companyName})?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await _api.deleteLead(lead.id);
+      if (!mounted) return;
+      setState(() => _leads.removeWhere((e) => e.id == lead.id));
+      _showToast('Partner lead deleted');
+    } catch (e) {
+      _showToast('Delete failed: $e', isError: true);
+    }
+  }
+
+  void _showToast(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? const Color(0xFFDC2626) : const Color(0xFF059669),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  String _formatDate(DateTime? dt) {
+    if (dt == null) return '—';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final hh = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final mm = dt.minute.toString().padLeft(2, '0');
+    final ampm = dt.hour >= 12 ? 'PM' : 'AM';
+    return '${dt.day} ${months[dt.month - 1]} ${dt.year} • $hh:$mm $ampm';
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'NEW':
+        return const Color(0xFF2563EB);
+      case 'CONTACTED':
+        return const Color(0xFFD97706);
+      case 'APPROVED':
+        return const Color(0xFF059669);
+      case 'REJECTED':
+        return const Color(0xFFDC2626);
+      default:
+        return const Color(0xFF64748B);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surfaceColor = isDark ? const Color(0xFF161E2E) : Colors.white;
+    final borderColor = isDark ? const Color(0xFF1F2937) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    final filtered = _leads.where((l) {
+      if (_statusFilter != 'ALL' && l.status != _statusFilter) return false;
+      if (_query.isEmpty) return true;
+      final hay = '${l.name} ${l.companyName} ${l.phone} ${l.email} ${l.city} ${l.companyActivities}'.toLowerCase();
+      return hay.contains(_query);
+    }).toList();
+
+    final newCount = _leads.where((l) => l.status == 'NEW').length;
+    final contactedCount = _leads.where((l) => l.status == 'CONTACTED').length;
+    final approvedCount = _leads.where((l) => l.status == 'APPROVED').length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Header Row
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Partner Leads',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w800, color: textPrimary),
+                ),
+                Text(
+                  'Inquiries submitted via the "Be a Partner" form on the customer website',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textSecondary),
+                ),
+              ],
+            ),
+            OutlinedButton.icon(
+              onPressed: _loadLeads,
+              icon: const Icon(Icons.refresh_rounded, size: 17),
+              label: const Text('Refresh'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+
+        // KPI Summary Chips
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _buildStatCard('Total Leads', _leads.length, const Color(0xFF0F172A), surfaceColor, borderColor, textSecondary),
+            _buildStatCard('New', newCount, const Color(0xFF2563EB), surfaceColor, borderColor, textSecondary),
+            _buildStatCard('Contacted', contactedCount, const Color(0xFFD97706), surfaceColor, borderColor, textSecondary),
+            _buildStatCard('Approved', approvedCount, const Color(0xFF059669), surfaceColor, borderColor, textSecondary),
+          ],
+        ),
+        const SizedBox(height: 18),
+
+        // Search & Filter Bar
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: borderColor),
+          ),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 300,
+                height: 38,
+                child: TextField(
+                  controller: _searchCtrl,
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textPrimary),
+                  decoration: InputDecoration(
+                    hintText: 'Search name, company, phone, city...',
+                    hintStyle: GoogleFonts.plusJakartaSans(fontSize: 12, color: textSecondary),
+                    prefixIcon: Icon(Icons.search_rounded, size: 17, color: textSecondary),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ),
+              for (final st in ['ALL', 'NEW', 'CONTACTED', 'APPROVED', 'REJECTED'])
+                ChoiceChip(
+                  label: Text(st == 'ALL' ? 'All (${_leads.length})' : st),
+                  selected: _statusFilter == st,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _statusFilter = st),
+                  selectedColor: const Color(0xFF059669),
+                  labelStyle: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: _statusFilter == st ? Colors.white : textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Body
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(48),
+            child: Center(child: CircularProgressIndicator(color: Color(0xFF059669))),
+          )
+        else if (_error != null)
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: surfaceColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor),
+            ),
+            child: Column(
+              children: [
+                Text('Failed to load partner leads: $_error', style: TextStyle(color: textPrimary)),
+                const SizedBox(height: 12),
+                ElevatedButton(onPressed: _loadLeads, child: const Text('Retry')),
+              ],
+            ),
+          )
+        else if (filtered.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(40),
+            decoration: BoxDecoration(
+              color: surfaceColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor),
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.handshake_outlined, size: 42, color: textSecondary),
+                const SizedBox(height: 10),
+                Text(
+                  'No partner leads found.',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.w700, color: textPrimary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Submissions from the Be a Partner page will appear here immediately.',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textSecondary),
+                ),
+              ],
+            ),
+          )
+        else
+          Column(
+            children: filtered.map((lead) {
+              final stColor = _statusColor(lead.status);
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: surfaceColor,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: borderColor),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: stColor.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.business_rounded, color: stColor, size: 20),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    lead.companyName,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: stColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      lead.status,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: stColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${lead.name} • ${lead.phone} • ${lead.email}',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w600, color: textPrimary),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${lead.city}, ${lead.country}${lead.webAddress.isNotEmpty ? ' • ${lead.webAddress}' : ''} • ${_formatDate(lead.createdAt)}',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'Change Status',
+                          onSelected: (v) => _updateStatus(lead, v),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'NEW', child: Text('Mark as NEW')),
+                            PopupMenuItem(value: 'CONTACTED', child: Text('Mark as CONTACTED')),
+                            PopupMenuItem(value: 'APPROVED', child: Text('Mark as APPROVED')),
+                            PopupMenuItem(value: 'REJECTED', child: Text('Mark as REJECTED')),
+                          ],
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('Status', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: textPrimary)),
+                                const SizedBox(width: 4),
+                                Icon(Icons.arrow_drop_down_rounded, size: 18, color: textSecondary),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          onPressed: () => _editNotes(lead),
+                          tooltip: 'Add / Edit Notes',
+                          icon: Icon(Icons.note_add_outlined, size: 18, color: textSecondary),
+                        ),
+                        IconButton(
+                          onPressed: () => _deleteLead(lead),
+                          tooltip: 'Delete Lead',
+                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Company Activities',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w800, color: textSecondary),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            lead.companyActivities,
+                            style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textPrimary),
+                          ),
+                          if (lead.notes.isNotEmpty) ...[
+                            const Divider(height: 14),
+                            Text(
+                              'Admin Notes: ${lead.notes}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF059669),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildStatCard(String label, int value, Color accent, Color surfaceColor, Color borderColor, Color textSecondary) {
+    return Container(
+      width: 170,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w700, color: textSecondary)),
+          const SizedBox(height: 4),
+          Text('$value', style: GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w800, color: accent)),
+        ],
+      ),
+    );
+  }
+}

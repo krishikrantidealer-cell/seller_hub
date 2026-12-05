@@ -252,6 +252,15 @@ class DashboardSidebar extends StatelessWidget {
                           isDark: isDark,
                           badgeText: ordersCount > 0 ? '$ordersCount' : null,
                         ),
+                      if (canUsers)
+                        _buildSidebarNavItem(
+                          context: context,
+                          index: 8,
+                          title: 'Partner Leads',
+                          icon: Icons.handshake_rounded,
+                          isDark: isDark,
+                          isSelected: selectedIndex == 8,
+                        ),
                       if (isAdmin)
                         _buildSidebarNavItem(
                           context: context,

@@ -1,0 +1,68 @@
+class PartnerLead {
+  final String id;
+  final String name;
+  final String phone;
+  final String email;
+  final String city;
+  final String country;
+  final String companyName;
+  final String webAddress;
+  final String companyActivities;
+  final String status;
+  final String notes;
+  final DateTime? createdAt;
+
+  const PartnerLead({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.email,
+    required this.city,
+    required this.country,
+    required this.companyName,
+    required this.webAddress,
+    required this.companyActivities,
+    required this.status,
+    required this.notes,
+    this.createdAt,
+  });
+
+  factory PartnerLead.fromJson(Map<String, dynamic> json) {
+    return PartnerLead(
+      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      phone: json['phone']?.toString() ?? '',
+      email: json['email']?.toString() ?? '',
+      city: json['city']?.toString() ?? '',
+      country: json['country']?.toString() ?? 'India',
+      companyName: json['companyName']?.toString() ?? '',
+      webAddress: json['webAddress']?.toString() ?? '',
+      companyActivities: json['companyActivities']?.toString() ?? '',
+      status: (json['status']?.toString() ?? 'NEW').toUpperCase(),
+      notes: json['notes']?.toString() ?? '',
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString())?.toLocal()
+          : null,
+    );
+  }
+
+  PartnerLead copyWith({
+    String? status,
+    String? notes,
+  }) {
+    return PartnerLead(
+      id: id,
+      name: name,
+      phone: phone,
+      email: email,
+      city: city,
+      country: country,
+      companyName: companyName,
+      webAddress: webAddress,
+      companyActivities: companyActivities,
+      status: status ?? this.status,
+      notes: notes ?? this.notes,
+      createdAt: createdAt,
+    );
+  }
+}

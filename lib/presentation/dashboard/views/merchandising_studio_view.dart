@@ -166,6 +166,10 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     return null;
   }
 
+  bool get _isBrandOrderSurface => _selectedKey == 'home:brands';
+
+  int get _pinnedCount => _items.where((e) => e.pinned).length;
+
   void _renumberAndMarkDirty(List<MerchandisingPlacementItem> next) {
     final pinned = next.where((e) => e.pinned).toList();
     final regular = next.where((e) => !e.pinned).toList();
@@ -184,15 +188,24 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     if (oldIndex == newIndex || oldIndex < 0 || newIndex < 0 || oldIndex >= _items.length || newIndex >= _items.length) {
       return;
     }
+    if (_items[oldIndex].pinned) {
+      return;
+    }
+    final minUnpinnedIndex = _pinnedCount;
+    final clampedNewIndex = newIndex < minUnpinnedIndex ? minUnpinnedIndex : newIndex;
+    if (oldIndex == clampedNewIndex) {
+      return;
+    }
     final next = List<MerchandisingPlacementItem>.from(_items);
     final moved = next.removeAt(oldIndex);
-    next.insert(newIndex, moved);
+    next.insert(clampedNewIndex, moved);
     _renumberAndMarkDirty(next);
   }
 
   void _moveItem(int index, int delta) {
+    if (index < 0 || index >= _items.length || _items[index].pinned) return;
     final target = index + delta;
-    if (target < 0 || target >= _items.length) return;
+    if (target < _pinnedCount || target >= _items.length) return;
     final next = List<MerchandisingPlacementItem>.from(_items);
     final moved = next.removeAt(index);
     next.insert(target, moved);
@@ -242,6 +255,12 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
   }
 
   Future<void> _openMoveToPositionDialog(int currentIndex) async {
+    if (currentIndex < 0 || currentIndex >= _items.length) return;
+    if (_items[currentIndex].pinned) {
+      _showToast('Unpin this item first to change its position.');
+      return;
+    }
+    final minPos = _pinnedCount + 1;
     final ctrl = TextEditingController(text: '${currentIndex + 1}');
     final target = await showDialog<int>(
       context: context,
@@ -252,7 +271,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
           keyboardType: TextInputType.number,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: 'New Position (1 to ${_items.length})',
+            labelText: 'New Position ($minPos to ${_items.length})',
             border: const OutlineInputBorder(),
           ),
         ),
@@ -261,7 +280,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
           ElevatedButton(
             onPressed: () {
               final v = int.tryParse(ctrl.text.trim());
-              if (v != null && v >= 1 && v <= _items.length) {
+              if (v != null && v >= minPos && v <= _items.length) {
                 Navigator.pop(ctx, v - 1);
               }
             },
@@ -742,9 +761,13 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                             const SizedBox(height: 6),
                             Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700)),
-                            Text('₹${p.price.toStringAsFixed(0)}',
-                                style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12, fontWeight: FontWeight.w800, color: const Color(0xFF059669))),
+                            Text(
+                              _isBrandOrderSurface
+                                  ? '${p.stock} product${p.stock == 1 ? '' : 's'}'
+                                  : '₹${p.price.toStringAsFixed(0)}',
+                              style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12, fontWeight: FontWeight.w800, color: const Color(0xFF059669)),
+                            ),
                           ],
                         ),
                       );
@@ -964,7 +987,9 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                       ],
                     ),
                     Text(
-                      '${_items.length} products • Published v${detail?.publishedVersion ?? 0} • Drag rows to reorder independently',
+                      _isBrandOrderSurface
+                          ? '${_items.length} brands • Published v${detail?.publishedVersion ?? 0} • Drag rows to reorder homepage brands'
+                          : '${_items.length} products • Published v${detail?.publishedVersion ?? 0} • Drag rows to reorder independently',
                       style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
                     ),
                   ],
@@ -1084,7 +1109,9 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                     controller: _itemSearchCtrl,
                     style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textPrimary),
                     decoration: InputDecoration(
-                      hintText: 'Highlight product by name, SKU, ID...',
+                      hintText: _isBrandOrderSurface
+                          ? 'Highlight brand by name...'
+                          : 'Highlight product by name, SKU, ID...',
                       hintStyle: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
                       prefixIcon: Icon(Icons.search_rounded, size: 16, color: textSecondary),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1092,31 +1119,34 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                     ),
                   ),
                 ),
-                ElevatedButton.icon(
-                  onPressed: _selectedKey == null ? null : _openAddProductsModal,
-                  icon: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('Add Products'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
-                    foregroundColor: Colors.white,
+                if (!_isBrandOrderSurface) ...[
+                  ElevatedButton.icon(
+                    onPressed: _selectedKey == null ? null : _openAddProductsModal,
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Add Products'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0F172A),
+                      foregroundColor: Colors.white,
+                    ),
                   ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _items.isEmpty ? null : _pushOutOfStockToBottom,
-                  icon: const Icon(Icons.low_priority_rounded, size: 15),
-                  label: const Text('Push OOS to Bottom'),
-                ),
+                  OutlinedButton.icon(
+                    onPressed: _items.isEmpty ? null : _pushOutOfStockToBottom,
+                    icon: const Icon(Icons.low_priority_rounded, size: 15),
+                    label: const Text('Push OOS to Bottom'),
+                  ),
+                ],
                 if (_selectedIds.isNotEmpty) ...[
                   OutlinedButton.icon(
                     onPressed: _bulkMoveSelectedToTop,
                     icon: const Icon(Icons.vertical_align_top_rounded, size: 15),
                     label: Text('Move ${_selectedIds.length} to Top'),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _bulkRemoveSelected,
-                    icon: const Icon(Icons.delete_outline_rounded, size: 15, color: Color(0xFFDC2626)),
-                    label: Text('Remove ${_selectedIds.length}', style: const TextStyle(color: Color(0xFFDC2626))),
-                  ),
+                  if (!_isBrandOrderSurface)
+                    OutlinedButton.icon(
+                      onPressed: _bulkRemoveSelected,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 15, color: Color(0xFFDC2626)),
+                      label: Text('Remove ${_selectedIds.length}', style: const TextStyle(color: Color(0xFFDC2626))),
+                    ),
                 ],
               ],
             ),
@@ -1183,13 +1213,22 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                             ),
                             child: Row(
                               children: [
-                                ReorderableDragStartListener(
-                                  index: index,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                                    child: Icon(Icons.drag_indicator_rounded, color: textSecondary, size: 20),
+                                if (item.pinned)
+                                  const Tooltip(
+                                    message: 'Pinned — unpin to reorder',
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(horizontal: 4),
+                                      child: Icon(Icons.lock_rounded, color: Color(0xFFD97706), size: 18),
+                                    ),
+                                  )
+                                else
+                                  ReorderableDragStartListener(
+                                    index: index,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                                      child: Icon(Icons.drag_indicator_rounded, color: textSecondary, size: 20),
+                                    ),
                                   ),
-                                ),
                                 Checkbox(
                                   value: isChecked,
                                   activeColor: const Color(0xFF059669),
@@ -1202,7 +1241,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                                   }),
                                 ),
                                 InkWell(
-                                  onTap: () => _openMoveToPositionDialog(index),
+                                  onTap: item.pinned ? null : () => _openMoveToPositionDialog(index),
                                   borderRadius: BorderRadius.circular(8),
                                   child: Container(
                                     width: 38,
@@ -1244,11 +1283,17 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${item.sku} • ₹${item.price.toStringAsFixed(0)} • ${item.inStock ? 'Stock: ${item.stock}' : 'Out of Stock'}',
+                                        _isBrandOrderSurface
+                                            ? '${item.sku} • ${item.stock} active product${item.stock == 1 ? '' : 's'}'
+                                            : '${item.sku} • ₹${item.price.toStringAsFixed(0)} • ${item.inStock ? 'Stock: ${item.stock}' : 'Out of Stock'}',
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 11,
-                                          color: item.inStock ? textSecondary : const Color(0xFFDC2626),
-                                          fontWeight: item.inStock ? FontWeight.w500 : FontWeight.w700,
+                                          color: (_isBrandOrderSurface || item.inStock)
+                                              ? textSecondary
+                                              : const Color(0xFFDC2626),
+                                          fontWeight: (_isBrandOrderSurface || item.inStock)
+                                              ? FontWeight.w500
+                                              : FontWeight.w700,
                                         ),
                                       ),
                                     ],
@@ -1264,18 +1309,18 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                                   ),
                                 ),
                                 IconButton(
-                                  onPressed: index == 0 ? null : () => _moveItem(index, -1),
-                                  tooltip: 'Move Up',
+                                  onPressed: (item.pinned || index <= _pinnedCount) ? null : () => _moveItem(index, -1),
+                                  tooltip: item.pinned ? 'Pinned — unpin to move' : 'Move Up',
                                   icon: const Icon(Icons.arrow_upward_rounded, size: 17),
                                 ),
                                 IconButton(
-                                  onPressed: index == _items.length - 1 ? null : () => _moveItem(index, 1),
-                                  tooltip: 'Move Down',
+                                  onPressed: (item.pinned || index == _items.length - 1) ? null : () => _moveItem(index, 1),
+                                  tooltip: item.pinned ? 'Pinned — unpin to move' : 'Move Down',
                                   icon: const Icon(Icons.arrow_downward_rounded, size: 17),
                                 ),
                                 IconButton(
-                                  onPressed: () => _openMoveToPositionDialog(index),
-                                  tooltip: 'Move to Position #',
+                                  onPressed: item.pinned ? null : () => _openMoveToPositionDialog(index),
+                                  tooltip: item.pinned ? 'Pinned — unpin to move' : 'Move to Position #',
                                   icon: const Icon(Icons.tag_rounded, size: 17),
                                 ),
                                 IconButton(
@@ -1287,16 +1332,18 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                                     color: item.visible ? textSecondary : const Color(0xFFDC2626),
                                   ),
                                 ),
-                                IconButton(
-                                  onPressed: () => _openPlacementsInspector(item),
-                                  tooltip: 'View all placements of this product',
-                                  icon: Icon(Icons.layers_outlined, size: 17, color: textSecondary),
-                                ),
-                                IconButton(
-                                  onPressed: () => _removeItem(index),
-                                  tooltip: 'Remove from this section',
-                                  icon: const Icon(Icons.close_rounded, size: 17, color: Color(0xFFDC2626)),
-                                ),
+                                if (!_isBrandOrderSurface) ...[
+                                  IconButton(
+                                    onPressed: () => _openPlacementsInspector(item),
+                                    tooltip: 'View all placements of this product',
+                                    icon: Icon(Icons.layers_outlined, size: 17, color: textSecondary),
+                                  ),
+                                  IconButton(
+                                    onPressed: () => _removeItem(index),
+                                    tooltip: 'Remove from this section',
+                                    icon: const Icon(Icons.close_rounded, size: 17, color: Color(0xFFDC2626)),
+                                  ),
+                                ],
                               ],
                             ),
                           );

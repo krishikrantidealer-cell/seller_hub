@@ -9,6 +9,7 @@ class MerchandisingApiService {
   Future<List<MerchandisingSurfaceSummary>> listSurfaces() async {
     final res = await InjectionContainer.instance.apiClient.get(
       ApiEndpoints.adminMerchandisingSurfaces,
+      requiresAuth: true,
     );
     final raw = res['data'];
     if (raw is! List) return const [];
@@ -24,6 +25,7 @@ class MerchandisingApiService {
   }) async {
     final res = await InjectionContainer.instance.apiClient.get(
       ApiEndpoints.adminMerchandisingDetail(surfaceKey, mode: mode),
+      requiresAuth: true,
     );
     final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : <String, dynamic>{};
     return MerchandisingSurfaceDetail.fromJson(data);
@@ -38,6 +40,7 @@ class MerchandisingApiService {
   }) async {
     final res = await InjectionContainer.instance.apiClient.put(
       ApiEndpoints.adminMerchandisingDraft(surfaceKey),
+      requiresAuth: true,
       body: {
         'surfaceType': surfaceType,
         'title': title,
@@ -59,6 +62,7 @@ class MerchandisingApiService {
   }) async {
     final res = await InjectionContainer.instance.apiClient.post(
       ApiEndpoints.adminMerchandisingPublish(surfaceKey),
+      requiresAuth: true,
       body: {
         'surfaceType': surfaceType,
         'title': title,
@@ -74,6 +78,7 @@ class MerchandisingApiService {
   Future<MerchandisingSurfaceDetail> discardDraft(String surfaceKey) async {
     final res = await InjectionContainer.instance.apiClient.delete(
       ApiEndpoints.adminMerchandisingDraft(surfaceKey),
+      requiresAuth: true,
     );
     final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : <String, dynamic>{};
     return MerchandisingSurfaceDetail.fromJson(data);
@@ -85,6 +90,7 @@ class MerchandisingApiService {
   }) async {
     final res = await InjectionContainer.instance.apiClient.patch(
       ApiEndpoints.adminMerchandisingVisibility(surfaceKey),
+      requiresAuth: true,
       body: {'sectionEnabled': sectionEnabled},
     );
     final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : <String, dynamic>{};
@@ -94,6 +100,7 @@ class MerchandisingApiService {
   Future<List<MerchandisingSnapshotSummary>> listSnapshots(String surfaceKey) async {
     final res = await InjectionContainer.instance.apiClient.get(
       ApiEndpoints.adminMerchandisingSnapshots(surfaceKey),
+      requiresAuth: true,
     );
     final raw = res['data'];
     if (raw is! List) return const [];
@@ -110,6 +117,7 @@ class MerchandisingApiService {
   }) async {
     final res = await InjectionContainer.instance.apiClient.post(
       ApiEndpoints.adminMerchandisingRevert(surfaceKey, version, publishNow: publishNow),
+      requiresAuth: true,
       body: const {},
     );
     final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : <String, dynamic>{};
@@ -119,6 +127,7 @@ class MerchandisingApiService {
   Future<List<Map<String, dynamic>>> getProductPlacements(String productId) async {
     final res = await InjectionContainer.instance.apiClient.get(
       ApiEndpoints.adminMerchandisingProductPlacements(productId),
+      requiresAuth: true,
     );
     final raw = res['data'];
     if (raw is! List) return const [];

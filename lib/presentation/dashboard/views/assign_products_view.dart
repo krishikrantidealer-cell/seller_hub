@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -26,6 +27,7 @@ class AssignProductsView extends StatefulWidget {
 
 class _AssignProductsViewState extends State<AssignProductsView> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _targetScrollController = ScrollController();
   final Set<String> _selectedProductIds = {};
   String? _selectedSubCollectionId;
   bool _includeRootCollection = true;
@@ -33,7 +35,6 @@ class _AssignProductsViewState extends State<AssignProductsView> {
   bool _isSaving = false;
 
   // Filters & Pagination
-  String _selectedCategoryFilter = 'All';
   String _selectedSellerFilter = 'All Sellers';
   String _selectedAssignmentFilter = 'All';
   String _selectedStockFilter = 'All Stock';
@@ -84,7 +85,20 @@ class _AssignProductsViewState extends State<AssignProductsView> {
   @override
   void dispose() {
     _searchController.dispose();
+    _targetScrollController.dispose();
     super.dispose();
+  }
+
+  void _scrollTargets(double delta) {
+    if (!_targetScrollController.hasClients) return;
+    final pos = _targetScrollController.position;
+    final target = (_targetScrollController.offset + delta)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    _targetScrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
   }
 
   Color _getCategoryColor(String category) {
@@ -136,7 +150,6 @@ class _AssignProductsViewState extends State<AssignProductsView> {
     setState(() {
       _searchController.clear();
       _searchQuery = '';
-      _selectedCategoryFilter = 'All';
       _selectedSellerFilter = 'All Sellers';
       _selectedAssignmentFilter = 'All';
       _selectedStockFilter = 'All Stock';
@@ -283,13 +296,6 @@ class _AssignProductsViewState extends State<AssignProductsView> {
             ? prodState.allCatalogProducts
             : prodState.products;
 
-        // Dynamic categories from catalog
-        final categories = <String>{'All'};
-        for (final p in allProducts) {
-          if (p.category.trim().isNotEmpty) categories.add(p.category.trim());
-        }
-        final sortedCategories = categories.toList()..sort();
-
         // Dynamic sellers from catalog
         final sellers = <String>{'All Sellers'};
         for (final p in allProducts) {
@@ -313,12 +319,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
             if (!matches) return false;
           }
 
-          // 2. Category Filter
-          if (_selectedCategoryFilter != 'All' && p.category.toLowerCase() != _selectedCategoryFilter.toLowerCase()) {
-            return false;
-          }
-
-          // 3. Seller Filter
+          // 2. Seller Filter
           if (_selectedSellerFilter != 'All Sellers') {
             final vendorName = p.sellerName.trim().isNotEmpty
                 ? p.sellerName.trim()
@@ -352,7 +353,6 @@ class _AssignProductsViewState extends State<AssignProductsView> {
         final unassignedCount = allProducts.length - assignedCount;
 
         final hasActiveFilters = _searchQuery.isNotEmpty ||
-            _selectedCategoryFilter != 'All' ||
             _selectedSellerFilter != 'All Sellers' ||
             _selectedAssignmentFilter != 'All' ||
             _selectedStockFilter != 'All Stock';
@@ -559,56 +559,95 @@ class _AssignProductsViewState extends State<AssignProductsView> {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  ChoiceChip(
-                                    label: Text('${widget.collection.name} (Root Only)'),
-                                    labelStyle: GoogleFonts.plusJakartaSans(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: _selectedSubCollectionId == null ? Colors.white : textPrimary,
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  onPressed: () => _scrollTargets(-260),
+                                  icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                                  tooltip: 'Scroll left',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                  color: textSecondary,
+                                ),
+                                Expanded(
+                                  child: ScrollConfiguration(
+                                    behavior: ScrollConfiguration.of(context).copyWith(
+                                      dragDevices: {
+                                        PointerDeviceKind.touch,
+                                        PointerDeviceKind.mouse,
+                                        PointerDeviceKind.trackpad,
+                                      },
                                     ),
-                                    selected: _selectedSubCollectionId == null,
-                                    selectedColor: const Color(0xFF059669),
-                                    onSelected: (val) {
-                                      if (val) {
-                                        setState(() {
-                                          _selectedSubCollectionId = null;
-                                          _syncSelectionForTarget(allProducts);
-                                        });
-                                      }
-                                    },
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ...widget.collection.subCollections.map((sub) {
-                                    final isSub = _selectedSubCollectionId == sub.id;
-                                    return Padding(
-                                      padding: const EdgeInsets.only(right: 8),
-                                      child: ChoiceChip(
-                                        avatar: isSub
-                                            ? const Icon(Icons.check, size: 14, color: Colors.white)
-                                            : null,
-                                        label: Text('${sub.name} (${sub.productCount})'),
-                                        labelStyle: GoogleFonts.plusJakartaSans(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: isSub ? Colors.white : textPrimary,
+                                    child: Scrollbar(
+                                      controller: _targetScrollController,
+                                      thumbVisibility: true,
+                                      thickness: 4,
+                                      radius: const Radius.circular(4),
+                                      child: SingleChildScrollView(
+                                        controller: _targetScrollController,
+                                        scrollDirection: Axis.horizontal,
+                                        padding: const EdgeInsets.only(bottom: 8),
+                                        child: Row(
+                                          children: [
+                                            ChoiceChip(
+                                              label: Text('${widget.collection.name} (Root Only)'),
+                                              labelStyle: GoogleFonts.plusJakartaSans(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: _selectedSubCollectionId == null ? Colors.white : textPrimary,
+                                              ),
+                                              selected: _selectedSubCollectionId == null,
+                                              selectedColor: const Color(0xFF059669),
+                                              onSelected: (val) {
+                                                if (val) {
+                                                  setState(() {
+                                                    _selectedSubCollectionId = null;
+                                                    _syncSelectionForTarget(allProducts);
+                                                  });
+                                                }
+                                              },
+                                            ),
+                                            const SizedBox(width: 8),
+                                            ...widget.collection.subCollections.map((sub) {
+                                              final isSub = _selectedSubCollectionId == sub.id;
+                                              return Padding(
+                                                padding: const EdgeInsets.only(right: 8),
+                                                child: ChoiceChip(
+                                                  avatar: isSub
+                                                      ? const Icon(Icons.check, size: 14, color: Colors.white)
+                                                      : null,
+                                                  label: Text('${sub.name} (${sub.productCount})'),
+                                                  labelStyle: GoogleFonts.plusJakartaSans(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: isSub ? Colors.white : textPrimary,
+                                                  ),
+                                                  selected: isSub,
+                                                  selectedColor: const Color(0xFF7C3AED),
+                                                  onSelected: (val) {
+                                                    setState(() {
+                                                      _selectedSubCollectionId = val ? sub.id : null;
+                                                      _syncSelectionForTarget(allProducts);
+                                                    });
+                                                  },
+                                                ),
+                                              );
+                                            }),
+                                          ],
                                         ),
-                                        selected: isSub,
-                                        selectedColor: const Color(0xFF7C3AED),
-                                        onSelected: (val) {
-                                          setState(() {
-                                            _selectedSubCollectionId = val ? sub.id : null;
-                                            _syncSelectionForTarget(allProducts);
-                                          });
-                                        },
                                       ),
-                                    );
-                                  }),
-                                ],
-                              ),
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () => _scrollTargets(260),
+                                  icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                                  tooltip: 'Scroll right',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                  color: textSecondary,
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -742,51 +781,7 @@ class _AssignProductsViewState extends State<AssignProductsView> {
                               ),
                             ),
 
-                            // 2. Category Filter Dropdown
-                            Container(
-                              height: 40,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: borderColor),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: sortedCategories.contains(_selectedCategoryFilter) ? _selectedCategoryFilter : 'All',
-                                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: textPrimary,
-                                  ),
-                                  dropdownColor: surfaceColor,
-                                  borderRadius: BorderRadius.circular(8),
-                                  items: sortedCategories.map((cat) {
-                                    return DropdownMenuItem<String>(
-                                      value: cat,
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            cat == 'All' ? Icons.category_outlined : Icons.label_rounded,
-                                            size: 14,
-                                            color: const Color(0xFF059669),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(cat == 'All' ? 'All Categories' : cat),
-                                        ],
-                                      ),
-                                    );
-                                  }).toList(),
-                                  onChanged: (val) {
-                                    if (val != null) setState(() => _selectedCategoryFilter = val);
-                                  },
-                                ),
-                              ),
-                            ),
-
-                            // 3. Seller Filter Dropdown
+                            // 2. Seller Filter Dropdown
                             Container(
                               height: 40,
                               padding: const EdgeInsets.symmetric(horizontal: 10),

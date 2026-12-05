@@ -47,7 +47,7 @@ String formatVariantPackLabel({
 
   final totalStr = fmtNum(displayTotal);
   if (isB1g1) {
-    return '$totalStr $displayUnit ($sizeStr+$sizeStr)';
+    return '$totalStr$displayUnit($sizeStr$cleanUnit+$sizeStr$cleanUnit)';
   }
   return '$totalStr $displayUnit ($sizeStr$cleanUnit x $effectiveQty Qty)';
 }
@@ -114,11 +114,13 @@ class VariantLabelItem {
         qty = int.tryParse(parenMatch.group(3) ?? '') ?? qty;
       } else {
         final b1g1Match = RegExp(
-          r'^(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?\s*\(\s*(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)\s*\)',
+          r'^(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?\s*\(\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?\s*\+\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?\s*\)',
         ).firstMatch(label);
         if (b1g1Match != null) {
           size = double.tryParse(b1g1Match.group(3) ?? '') ?? size;
-          unit = normalizeUnit(b1g1Match.group(2) ?? '');
+          final innerUnit = b1g1Match.group(4) ?? '';
+          final outerUnit = b1g1Match.group(2) ?? '';
+          unit = normalizeUnit(innerUnit.isNotEmpty ? innerUnit : outerUnit);
           qty = 2;
         } else {
           final simpleMatch = RegExp(r'(\d+(?:\.\d+)?)\s*([a-zA-Z]+)').firstMatch(label);
@@ -1050,7 +1052,7 @@ class _VariantLabelSelectorState extends State<VariantLabelSelector> {
                                   _inlinePreviewLabel.isNotEmpty
                                       ? 'Preview: $_inlinePreviewLabel'
                                       : (_isB1g1
-                                          ? 'e.g. 100 + ml = 200 ml (100+100)'
+                                          ? 'e.g. 100 + ml = 200ml(100ml+100ml)'
                                           : 'e.g. 100 + ml + 2 = 200(100ml x 2)'),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11,

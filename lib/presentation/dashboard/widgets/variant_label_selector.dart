@@ -16,8 +16,10 @@ String formatVariantPackLabel({
   required double packSize,
   required String unit,
   required int packQuantity,
+  bool isB1g1 = false,
 }) {
-  if (packSize <= 0 || unit.trim().isEmpty || packQuantity <= 0) return '';
+  final effectiveQty = isB1g1 ? 2 : packQuantity;
+  if (packSize <= 0 || unit.trim().isEmpty || effectiveQty <= 0) return '';
   String fmtNum(double v) {
     if (v == v.roundToDouble()) return v.toInt().toString();
     return v
@@ -29,7 +31,7 @@ String formatVariantPackLabel({
   final sizeStr = fmtNum(packSize);
   final cleanUnit = unit.trim();
   final lowerUnit = cleanUnit.toLowerCase();
-  final rawTotal = packSize * packQuantity;
+  final rawTotal = packSize * effectiveQty;
 
   double displayTotal = rawTotal;
   String displayUnit = cleanUnit;
@@ -44,7 +46,10 @@ String formatVariantPackLabel({
   }
 
   final totalStr = fmtNum(displayTotal);
-  return '$totalStr $displayUnit ($sizeStr$cleanUnit x $packQuantity Qty)';
+  if (isB1g1) {
+    return '$totalStr $displayUnit ($sizeStr+$sizeStr)';
+  }
+  return '$totalStr $displayUnit ($sizeStr$cleanUnit x $effectiveQty Qty)';
 }
 
 class VariantLabelItem {
@@ -108,10 +113,19 @@ class VariantLabelItem {
         unit = normalizeUnit(parenMatch.group(2) ?? '');
         qty = int.tryParse(parenMatch.group(3) ?? '') ?? qty;
       } else {
-        final simpleMatch = RegExp(r'(\d+(?:\.\d+)?)\s*([a-zA-Z]+)').firstMatch(label);
-        if (simpleMatch != null) {
-          size = double.tryParse(simpleMatch.group(1) ?? '') ?? size;
-          unit = normalizeUnit(simpleMatch.group(2) ?? '');
+        final b1g1Match = RegExp(
+          r'^(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?\s*\(\s*(\d+(?:\.\d+)?)\s*\+\s*(\d+(?:\.\d+)?)\s*\)',
+        ).firstMatch(label);
+        if (b1g1Match != null) {
+          size = double.tryParse(b1g1Match.group(3) ?? '') ?? size;
+          unit = normalizeUnit(b1g1Match.group(2) ?? '');
+          qty = 2;
+        } else {
+          final simpleMatch = RegExp(r'(\d+(?:\.\d+)?)\s*([a-zA-Z]+)').firstMatch(label);
+          if (simpleMatch != null) {
+            size = double.tryParse(simpleMatch.group(1) ?? '') ?? size;
+            unit = normalizeUnit(simpleMatch.group(2) ?? '');
+          }
         }
       }
     }
@@ -565,6 +579,7 @@ class _VariantLabelSelectorState extends State<VariantLabelSelector> {
   bool _isLoading = false;
   bool _showInlineCreator = false;
   bool _isCreating = false;
+  bool _isB1g1 = false;
   String _newUnit = kVariantUnits.first;
   String? _createError;
   String? _loadError;
@@ -665,23 +680,27 @@ class _VariantLabelSelectorState extends State<VariantLabelSelector> {
 
   String get _inlinePreviewLabel {
     final size = double.tryParse(_newSizeController.text.trim()) ?? 0.0;
-    final qty = int.tryParse(_newQtyController.text.trim()) ?? 0;
+    final qty = _isB1g1 ? 2 : (int.tryParse(_newQtyController.text.trim()) ?? 0);
     return formatVariantPackLabel(
       packSize: size,
       unit: _newUnit,
       packQuantity: qty,
+      isB1g1: _isB1g1,
     );
   }
 
   void _toggleInlineCreator() {
     _showInlineCreator = !_showInlineCreator;
     _createError = null;
+    if (!_showInlineCreator) {
+      _isB1g1 = false;
+    }
     _overlayEntry?.markNeedsBuild();
   }
 
   Future<void> _saveInlineLabel() async {
     final size = double.tryParse(_newSizeController.text.trim()) ?? 0.0;
-    final qty = int.tryParse(_newQtyController.text.trim()) ?? 0;
+    final qty = _isB1g1 ? 2 : (int.tryParse(_newQtyController.text.trim()) ?? 0);
     if (size <= 0) {
       _createError = 'Enter valid pack size';
       _overlayEntry?.markNeedsBuild();
@@ -696,6 +715,7 @@ class _VariantLabelSelectorState extends State<VariantLabelSelector> {
       packSize: size,
       unit: _newUnit,
       packQuantity: qty,
+      isB1g1: _isB1g1,
     );
 
     _isCreating = true;
@@ -712,6 +732,7 @@ class _VariantLabelSelectorState extends State<VariantLabelSelector> {
       if (!mounted) return;
       _isCreating = false;
       _showInlineCreator = false;
+      _isB1g1 = false;
       _newSizeController.clear();
       _newQtyController.text = '0';
       await _loadItems(forceRefresh: true);
@@ -885,6 +906,7 @@ class _VariantLabelSelectorState extends State<VariantLabelSelector> {
                               Expanded(
                                 child: TextField(
                                   controller: _newQtyController,
+                                  enabled: !_isB1g1,
                                   keyboardType: TextInputType.number,
                                   decoration: const InputDecoration(
                                     labelText: 'Pack Qty',
@@ -958,11 +980,78 @@ class _VariantLabelSelectorState extends State<VariantLabelSelector> {
                           const SizedBox(height: 8),
                           Row(
                             children: [
+                              InkWell(
+                                onTap: () {
+                                  _isB1g1 = !_isB1g1;
+                                  if (_isB1g1) {
+                                    _newQtyController.text = '2';
+                                  } else if (_newQtyController.text.trim() == '2') {
+                                    _newQtyController.text = '1';
+                                  }
+                                  _overlayEntry?.markNeedsBuild();
+                                },
+                                borderRadius: BorderRadius.circular(6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _isB1g1
+                                        ? const Color(0xFF10B981)
+                                        : (isDark
+                                            ? const Color(0xFF1E293B)
+                                            : Colors.white),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: _isB1g1
+                                          ? const Color(0xFF10B981)
+                                          : borderColor,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _isB1g1
+                                            ? Icons.check_box_rounded
+                                            : Icons.check_box_outline_blank_rounded,
+                                        size: 14,
+                                        color: _isB1g1
+                                            ? Colors.white
+                                            : textMuted,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Buy 1 Get 1 (1+1)',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: _isB1g1
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: _isB1g1
+                                              ? Colors.white
+                                              : (isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF0F172A)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
                               Expanded(
                                 child: Text(
                                   _inlinePreviewLabel.isNotEmpty
                                       ? 'Preview: $_inlinePreviewLabel'
-                                      : 'e.g. 100 + ml + 2 = 200(100ml x 2)',
+                                      : (_isB1g1
+                                          ? 'e.g. 100 + ml = 200 ml (100+100)'
+                                          : 'e.g. 100 + ml + 2 = 200(100ml x 2)'),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11,
                                     fontWeight: _inlinePreviewLabel.isNotEmpty

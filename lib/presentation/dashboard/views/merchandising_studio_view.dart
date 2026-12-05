@@ -47,6 +47,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
   String _locationQuery = '';
   String _itemQuery = '';
   final Set<String> _selectedIds = {};
+  final Set<String> _expandedParents = {};
 
   StreamSubscription<Map<String, dynamic>>? _wsSub;
   Timer? _searchDebounce;
@@ -839,17 +840,64 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     );
   }
 
+  Widget _buildSurfaceThumb(String imageUrl, {double size = 22}) {
+    if (imageUrl.trim().isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: AppProductImage(
+        imageUrl: imageUrl.trim(),
+        width: size,
+        height: size,
+        borderRadius: 6,
+        fit: BoxFit.cover,
+      ),
+    );
+  }
+
   Widget _buildLocationSidebar(Color surfaceColor, Color borderColor, Color textPrimary, Color textSecondary) {
-    final filtered = _surfaces.where((s) {
+    bool matchesSearch(MerchandisingSurfaceSummary s) {
       if (_locationQuery.isEmpty) return true;
       return s.title.toLowerCase().contains(_locationQuery) ||
           s.groupLabel.toLowerCase().contains(_locationQuery) ||
           s.surfaceKey.toLowerCase().contains(_locationQuery);
-    }).toList();
+    }
+
+    // Group sub-collections under their parent collection ID, and sub-categories under their parent category ID
+    final subCollectionsByParent = <String, List<MerchandisingSurfaceSummary>>{};
+    final subCategoriesByParent = <String, List<MerchandisingSurfaceSummary>>{};
+    final topLevelSurfaces = <MerchandisingSurfaceSummary>[];
+
+    for (final s in _surfaces) {
+      if (s.surfaceType == 'SUBCOLLECTION' && s.parentRefId != null && s.parentRefId!.isNotEmpty) {
+        subCollectionsByParent.putIfAbsent(s.parentRefId!, () => []).add(s);
+      } else if (s.surfaceType == 'SUBCATEGORY' && s.parentRefId != null && s.parentRefId!.isNotEmpty) {
+        subCategoriesByParent.putIfAbsent(s.parentRefId!, () => []).add(s);
+      } else {
+        topLevelSurfaces.add(s);
+      }
+    }
 
     final grouped = <String, List<MerchandisingSurfaceSummary>>{};
-    for (final s in filtered) {
+    for (final s in topLevelSurfaces) {
+      final children = s.surfaceType == 'COLLECTION'
+          ? (subCollectionsByParent[s.refId ?? ''] ?? const <MerchandisingSurfaceSummary>[])
+          : (s.surfaceType == 'CATEGORY'
+              ? (subCategoriesByParent[s.refId ?? ''] ?? const <MerchandisingSurfaceSummary>[])
+              : const <MerchandisingSurfaceSummary>[]);
+      final selfMatches = matchesSearch(s);
+      final anyChildMatches = children.any(matchesSearch);
+      if (!selfMatches && !anyChildMatches) continue;
       grouped.putIfAbsent(s.groupLabel, () => []).add(s);
+    }
+
+    // Include any orphan sub-collections/sub-categories whose parent wasn't found
+    final renderedKeys = topLevelSurfaces.map((e) => e.refId).whereType<String>().toSet();
+    for (final s in _surfaces) {
+      final isOrphanSub = (s.surfaceType == 'SUBCOLLECTION' || s.surfaceType == 'SUBCATEGORY') &&
+          (s.parentRefId == null || !renderedKeys.contains(s.parentRefId));
+      if (isOrphanSub && matchesSearch(s)) {
+        grouped.putIfAbsent(s.groupLabel, () => []).add(s);
+      }
     }
 
     return Container(
@@ -891,46 +939,153 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
               padding: const EdgeInsets.symmetric(vertical: 6),
               children: grouped.entries.map((entry) {
                 return ExpansionTile(
-                  initiallyExpanded: entry.key == 'Homepage Sections' || entry.key == 'Global & Search' || _locationQuery.isNotEmpty,
+                  initiallyExpanded: entry.key == 'Homepage Sections' ||
+                      entry.key == 'Global & Search' ||
+                      entry.key == 'Collections' ||
+                      _locationQuery.isNotEmpty,
                   tilePadding: const EdgeInsets.symmetric(horizontal: 12),
                   title: Text(
                     '${entry.key} (${entry.value.length})',
                     style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w800, color: textSecondary),
                   ),
-                  children: entry.value.map((s) {
+                  children: entry.value.expand((s) {
+                    final allChildren = s.surfaceType == 'COLLECTION'
+                        ? (subCollectionsByParent[s.refId ?? ''] ?? const <MerchandisingSurfaceSummary>[])
+                        : (s.surfaceType == 'CATEGORY'
+                            ? (subCategoriesByParent[s.refId ?? ''] ?? const <MerchandisingSurfaceSummary>[])
+                            : const <MerchandisingSurfaceSummary>[]);
+                    final visibleChildren = _locationQuery.isEmpty
+                        ? allChildren
+                        : (matchesSearch(s) ? allChildren : allChildren.where(matchesSearch).toList());
+                    final hasChildren = allChildren.isNotEmpty;
+                    final isParentExpanded = _expandedParents.contains(s.surfaceKey) ||
+                        (_locationQuery.isNotEmpty && visibleChildren.isNotEmpty) ||
+                        visibleChildren.any((c) => c.surfaceKey == _selectedKey);
                     final isSelected = s.surfaceKey == _selectedKey;
-                    return InkWell(
-                      onTap: () => _selectSurface(s.surfaceKey),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        color: isSelected ? const Color(0xFF059669).withValues(alpha: 0.12) : null,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                s.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12,
-                                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                                  color: isSelected ? const Color(0xFF059669) : textPrimary,
+
+                    final rows = <Widget>[
+                      InkWell(
+                        onTap: () => _selectSurface(s.surfaceKey),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                          color: isSelected ? const Color(0xFF059669).withValues(alpha: 0.12) : null,
+                          child: Row(
+                            children: [
+                              _buildSurfaceThumb(s.imageUrl, size: 22),
+                              Expanded(
+                                child: Text(
+                                  s.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                    color: isSelected ? const Color(0xFF059669) : textPrimary,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (s.hasUnpublishedDraft)
-                              Container(
-                                width: 7,
-                                height: 7,
-                                margin: const EdgeInsets.only(right: 6),
-                                decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
-                              ),
-                            if (!s.sectionEnabled)
-                              const Icon(Icons.visibility_off_outlined, size: 13, color: Color(0xFFDC2626)),
-                          ],
+                              if (s.hasUnpublishedDraft)
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  margin: const EdgeInsets.only(right: 6),
+                                  decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
+                                ),
+                              if (!s.sectionEnabled)
+                                const Padding(
+                                  padding: EdgeInsets.only(right: 4),
+                                  child: Icon(Icons.visibility_off_outlined, size: 13, color: Color(0xFFDC2626)),
+                                ),
+                              if (hasChildren)
+                                InkWell(
+                                  onTap: () => setState(() {
+                                    if (isParentExpanded) {
+                                      _expandedParents.remove(s.surfaceKey);
+                                    } else {
+                                      _expandedParents.add(s.surfaceKey);
+                                    }
+                                  }),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: borderColor.withValues(alpha: 0.45),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '${allChildren.length}',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: textSecondary,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Icon(
+                                          isParentExpanded
+                                              ? Icons.keyboard_arrow_up_rounded
+                                              : Icons.keyboard_arrow_down_rounded,
+                                          size: 14,
+                                          color: textSecondary,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                    );
+                    ];
+
+                    if (isParentExpanded && visibleChildren.isNotEmpty) {
+                      for (final child in visibleChildren) {
+                        final isChildSelected = child.surfaceKey == _selectedKey;
+                        final shortName = child.title.contains('→')
+                            ? child.title.split('→').last.trim()
+                            : child.title;
+                        rows.add(
+                          InkWell(
+                            onTap: () => _selectSurface(child.surfaceKey),
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(28, 6, 14, 6),
+                              color: isChildSelected ? const Color(0xFF059669).withValues(alpha: 0.12) : null,
+                              child: Row(
+                                children: [
+                                  _buildSurfaceThumb(child.imageUrl, size: 20),
+                                  Expanded(
+                                    child: Text(
+                                      shortName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11.5,
+                                        fontWeight: isChildSelected ? FontWeight.w800 : FontWeight.w500,
+                                        color: isChildSelected ? const Color(0xFF059669) : textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  if (child.hasUnpublishedDraft)
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      margin: const EdgeInsets.only(right: 6),
+                                      decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
+                                    ),
+                                  if (!child.sectionEnabled)
+                                    const Icon(Icons.visibility_off_outlined, size: 12, color: Color(0xFFDC2626)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                    }
+
+                    return rows;
                   }).toList(),
                 );
               }).toList(),
@@ -968,6 +1123,8 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (_selectedSummary != null && _selectedSummary!.imageUrl.trim().isNotEmpty)
+                          _buildSurfaceThumb(_selectedSummary!.imageUrl, size: 28),
                         Text(
                           _selectedSummary?.title ?? _selectedKey ?? 'Select a Location',
                           style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: textPrimary),

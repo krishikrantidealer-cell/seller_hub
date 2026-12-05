@@ -5,6 +5,7 @@ class MerchandisingSurfaceSummary {
   final String? parentRefId;
   final String title;
   final String groupLabel;
+  final String imageUrl;
   final bool sectionEnabled;
   final int sectionOrder;
   final int publishedVersion;
@@ -22,6 +23,7 @@ class MerchandisingSurfaceSummary {
     this.parentRefId,
     required this.title,
     required this.groupLabel,
+    this.imageUrl = '',
     required this.sectionEnabled,
     required this.sectionOrder,
     required this.publishedVersion,
@@ -41,6 +43,7 @@ class MerchandisingSurfaceSummary {
       parentRefId: json['parentRefId']?.toString(),
       title: json['title']?.toString() ?? json['surfaceKey']?.toString() ?? '',
       groupLabel: json['groupLabel']?.toString() ?? 'Other',
+      imageUrl: json['imageUrl']?.toString() ?? '',
       sectionEnabled: json['sectionEnabled'] != false,
       sectionOrder: (json['sectionOrder'] as num?)?.toInt() ?? 0,
       publishedVersion: (json['publishedVersion'] as num?)?.toInt() ?? 0,

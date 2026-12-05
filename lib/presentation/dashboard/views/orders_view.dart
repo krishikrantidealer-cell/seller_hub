@@ -44,7 +44,7 @@ class _OrdersViewState extends State<OrdersView> {
   DateTime? _toDate;
 
   String? _hoveredOrderId;
-  final Set<String> _collapsedOrderIds = {};
+  final Set<String> _expandedOrderIds = {};
 
   int _currentPage = 1;
   int _rowsPerPage = 10;
@@ -582,12 +582,12 @@ class _OrdersViewState extends State<OrdersView> {
                           final multiIds = paginatedOrders
                               .where((o) => o.items.length > 1)
                               .map((o) => o.id.isNotEmpty ? o.id : o.orderNumber);
-                          final allCollapsed = multiIds.every(_collapsedOrderIds.contains);
+                          final allExpanded = multiIds.isNotEmpty && multiIds.every(_expandedOrderIds.contains);
                           setState(() {
-                            if (allCollapsed) {
-                              _collapsedOrderIds.removeAll(multiIds);
+                            if (allExpanded) {
+                              _expandedOrderIds.removeAll(multiIds);
                             } else {
-                              _collapsedOrderIds.addAll(multiIds);
+                              _expandedOrderIds.addAll(multiIds);
                             }
                           });
                         },
@@ -595,18 +595,18 @@ class _OrdersViewState extends State<OrdersView> {
                           paginatedOrders
                                   .where((o) => o.items.length > 1)
                                   .map((o) => o.id.isNotEmpty ? o.id : o.orderNumber)
-                                  .every(_collapsedOrderIds.contains)
-                              ? Icons.unfold_more_rounded
-                              : Icons.unfold_less_rounded,
+                                  .every(_expandedOrderIds.contains)
+                              ? Icons.unfold_less_rounded
+                              : Icons.unfold_more_rounded,
                           size: 14,
                         ),
                         label: Text(
                           paginatedOrders
                                   .where((o) => o.items.length > 1)
                                   .map((o) => o.id.isNotEmpty ? o.id : o.orderNumber)
-                                  .every(_collapsedOrderIds.contains)
-                              ? 'Expand All Items'
-                              : 'Compact View',
+                                  .every(_expandedOrderIds.contains)
+                              ? 'Compact View'
+                              : 'Expand All Items',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -636,8 +636,6 @@ class _OrdersViewState extends State<OrdersView> {
                     Expanded(flex: 2, child: _buildColHeader('CUSTOMER', isDark)),
                     const SizedBox(width: 12),
                     Expanded(flex: 4, child: _buildColHeader('ITEMS & SELLER', isDark)),
-                    const SizedBox(width: 12),
-                    SizedBox(width: 68, child: _buildColHeader('QTY', isDark)),
                     const SizedBox(width: 12),
                     Expanded(flex: 2, child: _buildColHeader('PAYMENT & TOTAL', isDark)),
                     const SizedBox(width: 12),
@@ -831,7 +829,7 @@ class _OrdersViewState extends State<OrdersView> {
     final rowKey = o.id.isNotEmpty ? o.id : o.orderNumber;
     final isHovered = _hoveredOrderId == rowKey;
     final isMulti = o.items.length > 1;
-    final isExpanded = !isMulti || !_collapsedOrderIds.contains(rowKey);
+    final isExpanded = isMulti && _expandedOrderIds.contains(rowKey);
 
     final payCol = _getPaymentStatusColor(o.paymentStatus);
     final statCol = _getOrderStatusColor(o.orderStatus);
@@ -1085,6 +1083,21 @@ class _OrdersViewState extends State<OrdersView> {
                                         ),
                                       ),
                                     ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF059669).withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      '$totalQty Qty',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: const Color(0xFF059669),
+                                      ),
+                                    ),
+                                  ),
                                   Text(
                                     [
                                       if (o.items.first.productCode.trim().isNotEmpty)
@@ -1104,10 +1117,10 @@ class _OrdersViewState extends State<OrdersView> {
                                 borderRadius: BorderRadius.circular(8),
                                 onTap: () {
                                   setState(() {
-                                    if (_collapsedOrderIds.contains(rowKey)) {
-                                      _collapsedOrderIds.remove(rowKey);
+                                    if (_expandedOrderIds.contains(rowKey)) {
+                                      _expandedOrderIds.remove(rowKey);
                                     } else {
-                                      _collapsedOrderIds.add(rowKey);
+                                      _expandedOrderIds.add(rowKey);
                                     }
                                   });
                                 },
@@ -1164,56 +1177,7 @@ class _OrdersViewState extends State<OrdersView> {
 
                     const SizedBox(width: 12),
 
-                    // 4. Dedicated QTY Column
-                    SizedBox(
-                      width: 68,
-                      child: o.items.isEmpty
-                          ? Text(
-                              '—',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
-                              ),
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF059669).withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                  child: Text(
-                                    '$totalQty Qty',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: const Color(0xFF059669),
-                                    ),
-                                  ),
-                                ),
-                                if (isMulti) ...[
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    o.items.map((e) => '${e.quantity}').join('+'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.jetBrainsMono(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                    ),
-
-                    const SizedBox(width: 12),
-
-                    // 5. Payment & Total
+                    // 4. Payment & Total
                     Expanded(
                       flex: 2,
                       child: Column(

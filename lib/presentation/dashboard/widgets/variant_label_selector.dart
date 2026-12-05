@@ -47,7 +47,7 @@ String formatVariantPackLabel({
 
   final totalStr = fmtNum(displayTotal);
   if (isB1g1) {
-    return '$totalStr$displayUnit($sizeStr$cleanUnit+$sizeStr$cleanUnit)';
+    return '$totalStr$displayUnit ($sizeStr$cleanUnit+$sizeStr$cleanUnit)';
   }
   return '$totalStr $displayUnit ($sizeStr$cleanUnit x $effectiveQty Qty)';
 }
@@ -1052,7 +1052,7 @@ class _VariantLabelSelectorState extends State<VariantLabelSelector> {
                                   _inlinePreviewLabel.isNotEmpty
                                       ? 'Preview: $_inlinePreviewLabel'
                                       : (_isB1g1
-                                          ? 'e.g. 100 + ml = 200ml(100ml+100ml)'
+                                          ? 'e.g. 100 + ml = 200ml (100ml+100ml)'
                                           : 'e.g. 100 + ml + 2 = 200(100ml x 2)'),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11,

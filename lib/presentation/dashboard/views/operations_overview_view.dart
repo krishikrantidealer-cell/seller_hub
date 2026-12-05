@@ -4,6 +4,18 @@ import 'package:seller_hub/core/models/order.dart';
 import 'package:seller_hub/core/models/product.dart';
 import 'package:seller_hub/core/models/seller.dart';
 
+enum _DashboardDateFilter {
+  today('Today'),
+  yesterday('Yesterday'),
+  last7Days('7 Days'),
+  last30Days('30 Days'),
+  allTime('All Time'),
+  custom('Custom');
+
+  final String label;
+  const _DashboardDateFilter(this.label);
+}
+
 class OperationsOverviewView extends StatefulWidget {
   final List<Product> products;
   final List<SellerProfile> sellers;
@@ -36,6 +48,74 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
   String? _hoveredKpiKey;
   String? _hoveredOrderId;
   int? _hoveredBarIdx;
+  _DashboardDateFilter _dateFilter = _DashboardDateFilter.today;
+  DateTimeRange? _customRange;
+
+  bool _matchesDateFilter(DateTime orderDate, DateTime today) {
+    final od = DateTime(orderDate.year, orderDate.month, orderDate.day);
+    switch (_dateFilter) {
+      case _DashboardDateFilter.today:
+        return od == today;
+      case _DashboardDateFilter.yesterday:
+        return od == today.subtract(const Duration(days: 1));
+      case _DashboardDateFilter.last7Days:
+        final start = today.subtract(const Duration(days: 6));
+        return !od.isBefore(start) && !od.isAfter(today);
+      case _DashboardDateFilter.last30Days:
+        final start = today.subtract(const Duration(days: 29));
+        return !od.isBefore(start) && !od.isAfter(today);
+      case _DashboardDateFilter.allTime:
+        return true;
+      case _DashboardDateFilter.custom:
+        final range = _customRange;
+        if (range == null) return true;
+        final start = DateTime(range.start.year, range.start.month, range.start.day);
+        final end = DateTime(range.end.year, range.end.month, range.end.day);
+        return !od.isBefore(start) && !od.isAfter(end);
+    }
+  }
+
+  String get _gmvCardTitle {
+    switch (_dateFilter) {
+      case _DashboardDateFilter.today:
+        return "TODAY'S GMV";
+      case _DashboardDateFilter.yesterday:
+        return "YESTERDAY'S GMV";
+      case _DashboardDateFilter.last7Days:
+        return '7-DAY GMV';
+      case _DashboardDateFilter.last30Days:
+        return '30-DAY GMV';
+      case _DashboardDateFilter.allTime:
+        return 'TOTAL GMV';
+      case _DashboardDateFilter.custom:
+        return 'RANGE GMV';
+    }
+  }
+
+  String _formatDateShort(DateTime d) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${d.day} ${months[d.month - 1]}';
+  }
+
+  Future<void> _pickCustomDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2023),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDateRange: _customRange ??
+          DateTimeRange(
+            start: now.subtract(const Duration(days: 6)),
+            end: now,
+          ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _customRange = picked;
+        _dateFilter = _DashboardDateFilter.custom;
+      });
+    }
+  }
 
   String _formatInr(double value) {
     final rounded = value.round();
@@ -117,37 +197,34 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
-    final todayOrders = widget.orders.where((o) {
-      final od = DateTime(o.orderDate.year, o.orderDate.month, o.orderDate.day);
-      return od == today;
-    }).toList();
-    final todayGmv = todayOrders.fold<double>(0.0, (s, o) => s + o.grandTotal);
+    final filteredOrders = widget.orders.where((o) => _matchesDateFilter(o.orderDate, today)).toList();
+    final filteredGmv = filteredOrders.fold<double>(0.0, (s, o) => s + o.grandTotal);
 
-    final paidOrders = widget.orders.where((o) => o.paymentStatus.toUpperCase() == 'PAID').toList();
+    final paidOrders = filteredOrders.where((o) => o.paymentStatus.toUpperCase() == 'PAID').toList();
     final settledRevenue = paidOrders.fold<double>(0.0, (sum, o) => sum + o.grandTotal);
-    final aov = widget.orders.isEmpty
+    final aov = filteredOrders.isEmpty
         ? 0.0
-        : widget.orders.fold<double>(0.0, (s, o) => s + o.grandTotal) / widget.orders.length;
+        : filteredGmv / filteredOrders.length;
 
-    final pendingCount = widget.orders.where((o) {
+    final pendingCount = filteredOrders.where((o) {
       final s = o.orderStatus.toUpperCase();
       return s == 'PENDING' || s == 'PENDING_PAYMENT';
     }).length;
-    final confirmedCount = widget.orders.where((o) {
+    final confirmedCount = filteredOrders.where((o) {
       final s = o.orderStatus.toUpperCase();
       return s == 'CONFIRMED' || s == 'PROCESSING';
     }).length;
-    final packedCount = widget.orders.where((o) => o.orderStatus.toUpperCase() == 'PACKED').length;
-    final inTransitCount = widget.orders.where((o) {
+    final packedCount = filteredOrders.where((o) => o.orderStatus.toUpperCase() == 'PACKED').length;
+    final inTransitCount = filteredOrders.where((o) {
       final s = o.orderStatus.toUpperCase();
       return s == 'SHIPPED' || s == 'IN_TRANSIT' || s == 'IN TRANSIT' || s == 'OUT_FOR_DELIVERY';
     }).length;
-    final deliveredCount = widget.orders.where((o) => o.orderStatus.toUpperCase() == 'DELIVERED').length;
-    final rtoOrCancelledCount = widget.orders.where((o) {
+    final deliveredCount = filteredOrders.where((o) => o.orderStatus.toUpperCase() == 'DELIVERED').length;
+    final rtoOrCancelledCount = filteredOrders.where((o) {
       final s = o.orderStatus.toUpperCase();
       return s.startsWith('RTO') || s == 'RETURNED' || s == 'CANCELLED';
     }).length;
-    final awaitingBookingCount = widget.orders.where((o) {
+    final awaitingBookingCount = filteredOrders.where((o) {
       final s = o.orderStatus.toUpperCase();
       return s == 'CONFIRMED' && !o.hasLabel;
     }).length;
@@ -156,7 +233,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
       ..sort((a, b) => a.stock.compareTo(b.stock));
 
     // Priority dispatch queue: actionable orders first, then newest
-    final priorityOrders = [...widget.orders]..sort((a, b) {
+    final priorityOrders = [...filteredOrders]..sort((a, b) {
         final p = _dispatchPriority(a).compareTo(_dispatchPriority(b));
         if (p != 0) return p;
         return b.orderDate.compareTo(a.orderDate);
@@ -175,6 +252,15 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
           lowStockCount: lowStockProducts.length,
         ),
 
+        const SizedBox(height: 10),
+
+        // 1b. Date Filter Bar (defaults to Today)
+        _buildDateFilterBar(
+          isDark: isDark,
+          surfaceColor: surfaceColor,
+          borderColor: borderColor,
+        ),
+
         const SizedBox(height: 12),
 
         // 2. 4 Compact KPI Cards
@@ -190,11 +276,11 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
                 _buildCompactKpiCard(
                   keyId: 'today',
                   width: cardWidth,
-                  label: "TODAY'S GMV",
-                  valueTarget: todayGmv,
+                  label: _gmvCardTitle,
+                  valueTarget: filteredGmv,
                   isCurrency: true,
-                  meta: '${todayOrders.length} orders today • AOV ${_formatInr(aov)}',
-                  pillText: '${todayOrders.length} Today',
+                  meta: '${filteredOrders.length} orders • AOV ${_formatInr(aov)}',
+                  pillText: '${filteredOrders.length} ${_dateFilter == _DashboardDateFilter.custom && _customRange != null ? '${_formatDateShort(_customRange!.start)} - ${_formatDateShort(_customRange!.end)}' : _dateFilter.label}',
                   accent: const Color(0xFF059669),
                   icon: Icons.today_rounded,
                   isDark: isDark,
@@ -209,10 +295,10 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
                   label: 'SETTLED REVENUE',
                   valueTarget: settledRevenue,
                   isCurrency: true,
-                  meta: '${paidOrders.length}/${widget.orders.length} orders paid',
-                  pillText: widget.orders.isEmpty
+                  meta: '${paidOrders.length}/${filteredOrders.length} orders paid',
+                  pillText: filteredOrders.isEmpty
                       ? '0% Paid'
-                      : '${((paidOrders.length / widget.orders.length) * 100).round()}% Paid',
+                      : '${((paidOrders.length / filteredOrders.length) * 100).round()}% Paid',
                   accent: const Color(0xFF2563EB),
                   icon: Icons.payments_rounded,
                   isDark: isDark,
@@ -328,6 +414,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
               insetSurface: insetSurface,
               borderColor: borderColor,
               cardShadow: cardShadow,
+              orders: filteredOrders,
             );
             if (twoCol) {
               return IntrinsicHeight(
@@ -353,6 +440,125 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
 
         const SizedBox(height: 20),
       ],
+    );
+  }
+
+  Widget _buildDateFilterBar({
+    required bool isDark,
+    required Color surfaceColor,
+    required Color borderColor,
+  }) {
+    final textMuted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final presets = [
+      _DashboardDateFilter.today,
+      _DashboardDateFilter.yesterday,
+      _DashboardDateFilter.last7Days,
+      _DashboardDateFilter.last30Days,
+      _DashboardDateFilter.allTime,
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.date_range_rounded, size: 15, color: Color(0xFF059669)),
+              const SizedBox(width: 6),
+              Text(
+                'Date Filter:',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: textMuted,
+                ),
+              ),
+            ],
+          ),
+          ...presets.map((preset) {
+            final selected = _dateFilter == preset;
+            return InkWell(
+              onTap: () => setState(() => _dateFilter = preset),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? const Color(0xFF059669)
+                      : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: selected ? const Color(0xFF059669) : borderColor,
+                  ),
+                ),
+                child: Text(
+                  preset.label,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: selected
+                        ? Colors.white
+                        : (isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155)),
+                  ),
+                ),
+              ),
+            );
+          }),
+          InkWell(
+            onTap: _pickCustomDateRange,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: _dateFilter == _DashboardDateFilter.custom
+                    ? const Color(0xFF059669)
+                    : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: _dateFilter == _DashboardDateFilter.custom
+                      ? const Color(0xFF059669)
+                      : borderColor,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.calendar_month_rounded,
+                    size: 13,
+                    color: _dateFilter == _DashboardDateFilter.custom
+                        ? Colors.white
+                        : textMuted,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    _dateFilter == _DashboardDateFilter.custom && _customRange != null
+                        ? '${_formatDateShort(_customRange!.start)} – ${_formatDateShort(_customRange!.end)}'
+                        : 'Custom Range',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: _dateFilter == _DashboardDateFilter.custom
+                          ? FontWeight.w700
+                          : FontWeight.w600,
+                      color: _dateFilter == _DashboardDateFilter.custom
+                          ? Colors.white
+                          : (isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1100,10 +1306,11 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
     required Color insetSurface,
     required Color borderColor,
     required List<BoxShadow> cardShadow,
+    required List<MarketplaceOrder> orders,
   }) {
     final gmvBySeller = <String, double>{};
     final countBySeller = <String, int>{};
-    for (final o in widget.orders) {
+    for (final o in orders) {
       final name = o.sellerName.trim().isNotEmpty ? o.sellerName.trim() : 'Platform / EBS';
       gmvBySeller[name] = (gmvBySeller[name] ?? 0.0) + o.grandTotal;
       countBySeller[name] = (countBySeller[name] ?? 0) + 1;

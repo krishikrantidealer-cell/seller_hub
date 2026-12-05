@@ -197,29 +197,37 @@ class _BulkEnquiriesViewState extends State<BulkEnquiriesView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 12,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Bulk Enquiries',
-                  style: GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w800, color: textPrimary),
-                ),
-                Text(
-                  'Wholesale product enquiries submitted from the customer website',
-                  style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textSecondary),
-                ),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Bulk Enquiries',
+                    style: GoogleFonts.plusJakartaSans(fontSize: 22, fontWeight: FontWeight.w800, color: textPrimary),
+                  ),
+                  Text(
+                    'Wholesale product enquiries submitted from the customer website',
+                    style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textSecondary),
+                  ),
+                ],
+              ),
             ),
+            const SizedBox(width: 12),
             OutlinedButton.icon(
               onPressed: _load,
-              icon: const Icon(Icons.refresh_rounded, size: 17),
+              icon: const Icon(Icons.refresh_rounded, size: 16),
               label: const Text('Refresh'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: textPrimary,
+                backgroundColor: surfaceColor,
+                side: BorderSide(color: borderColor),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
             ),
           ],
         ),

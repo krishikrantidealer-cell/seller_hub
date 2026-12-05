@@ -862,42 +862,156 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
           s.surfaceKey.toLowerCase().contains(_locationQuery);
     }
 
-    // Group sub-collections under their parent collection ID, and sub-categories under their parent category ID
-    final subCollectionsByParent = <String, List<MerchandisingSurfaceSummary>>{};
-    final subCategoriesByParent = <String, List<MerchandisingSurfaceSummary>>{};
-    final topLevelSurfaces = <MerchandisingSurfaceSummary>[];
+    // Build parent -> children map for BOTH Collections->SubCollections and Categories->SubCategories (multi-level)
+    final byRefId = <String, MerchandisingSurfaceSummary>{};
+    for (final s in _surfaces) {
+      if ((s.surfaceType == 'COLLECTION' || s.surfaceType == 'CATEGORY' || s.surfaceType == 'SUBCATEGORY') &&
+          s.refId != null &&
+          s.refId!.isNotEmpty) {
+        byRefId[s.refId!] = s;
+      }
+    }
+
+    final childrenByParentRef = <String, List<MerchandisingSurfaceSummary>>{};
+    final rootSurfaces = <MerchandisingSurfaceSummary>[];
 
     for (final s in _surfaces) {
-      if (s.surfaceType == 'SUBCOLLECTION' && s.parentRefId != null && s.parentRefId!.isNotEmpty) {
-        subCollectionsByParent.putIfAbsent(s.parentRefId!, () => []).add(s);
-      } else if (s.surfaceType == 'SUBCATEGORY' && s.parentRefId != null && s.parentRefId!.isNotEmpty) {
-        subCategoriesByParent.putIfAbsent(s.parentRefId!, () => []).add(s);
+      final isChildType = s.surfaceType == 'SUBCOLLECTION' || s.surfaceType == 'SUBCATEGORY';
+      final parentRef = s.parentRefId;
+      if (isChildType && parentRef != null && parentRef.isNotEmpty && byRefId.containsKey(parentRef)) {
+        childrenByParentRef.putIfAbsent(parentRef, () => []).add(s);
       } else {
-        topLevelSurfaces.add(s);
+        rootSurfaces.add(s);
       }
+    }
+
+    bool subtreeMatches(MerchandisingSurfaceSummary node) {
+      if (matchesSearch(node)) return true;
+      final ref = node.refId;
+      if (ref == null || ref.isEmpty) return false;
+      final kids = childrenByParentRef[ref];
+      if (kids == null) return false;
+      return kids.any(subtreeMatches);
+    }
+
+    bool subtreeContainsKey(MerchandisingSurfaceSummary node, String? targetKey) {
+      if (targetKey == null) return false;
+      if (node.surfaceKey == targetKey) return true;
+      final ref = node.refId;
+      if (ref == null || ref.isEmpty) return false;
+      final kids = childrenByParentRef[ref];
+      if (kids == null) return false;
+      return kids.any((c) => subtreeContainsKey(c, targetKey));
     }
 
     final grouped = <String, List<MerchandisingSurfaceSummary>>{};
-    for (final s in topLevelSurfaces) {
-      final children = s.surfaceType == 'COLLECTION'
-          ? (subCollectionsByParent[s.refId ?? ''] ?? const <MerchandisingSurfaceSummary>[])
-          : (s.surfaceType == 'CATEGORY'
-              ? (subCategoriesByParent[s.refId ?? ''] ?? const <MerchandisingSurfaceSummary>[])
-              : const <MerchandisingSurfaceSummary>[]);
-      final selfMatches = matchesSearch(s);
-      final anyChildMatches = children.any(matchesSearch);
-      if (!selfMatches && !anyChildMatches) continue;
+    for (final s in rootSurfaces) {
+      if (!subtreeMatches(s)) continue;
       grouped.putIfAbsent(s.groupLabel, () => []).add(s);
     }
 
-    // Include any orphan sub-collections/sub-categories whose parent wasn't found
-    final renderedKeys = topLevelSurfaces.map((e) => e.refId).whereType<String>().toSet();
-    for (final s in _surfaces) {
-      final isOrphanSub = (s.surfaceType == 'SUBCOLLECTION' || s.surfaceType == 'SUBCATEGORY') &&
-          (s.parentRefId == null || !renderedKeys.contains(s.parentRefId));
-      if (isOrphanSub && matchesSearch(s)) {
-        grouped.putIfAbsent(s.groupLabel, () => []).add(s);
+    List<Widget> buildNodeRows(MerchandisingSurfaceSummary node, int depth) {
+      final ref = node.refId ?? '';
+      final allChildren = ref.isNotEmpty
+          ? (childrenByParentRef[ref] ?? const <MerchandisingSurfaceSummary>[])
+          : const <MerchandisingSurfaceSummary>[];
+      final visibleChildren = _locationQuery.isEmpty
+          ? allChildren
+          : (matchesSearch(node) ? allChildren : allChildren.where(subtreeMatches).toList());
+      final hasChildren = allChildren.isNotEmpty;
+      final isExpanded = _expandedParents.contains(node.surfaceKey) ||
+          (_locationQuery.isNotEmpty && visibleChildren.isNotEmpty) ||
+          visibleChildren.any((c) => subtreeContainsKey(c, _selectedKey));
+      final isSelected = node.surfaceKey == _selectedKey;
+      final displayTitle = (depth > 0 && node.title.contains('→'))
+          ? node.title.split('→').last.trim()
+          : node.title;
+      final leftPad = 14.0 + (depth * 14.0);
+
+      final rows = <Widget>[
+        InkWell(
+          onTap: () => _selectSurface(node.surfaceKey),
+          child: Container(
+            padding: EdgeInsets.fromLTRB(leftPad, 7, 12, 7),
+            color: isSelected ? const Color(0xFF059669).withValues(alpha: 0.12) : null,
+            child: Row(
+              children: [
+                _buildSurfaceThumb(node.imageUrl, size: depth == 0 ? 22 : 18),
+                Expanded(
+                  child: Text(
+                    displayTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: depth == 0 ? 12 : 11.5,
+                      fontWeight: isSelected ? FontWeight.w800 : (depth == 0 ? FontWeight.w600 : FontWeight.w500),
+                      color: isSelected ? const Color(0xFF059669) : (depth == 0 ? textPrimary : textSecondary),
+                    ),
+                  ),
+                ),
+                if (node.hasUnpublishedDraft)
+                  Container(
+                    width: 6,
+                    height: 6,
+                    margin: const EdgeInsets.only(right: 6),
+                    decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
+                  ),
+                if (!node.sectionEnabled)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 4),
+                    child: Icon(Icons.visibility_off_outlined, size: 13, color: Color(0xFFDC2626)),
+                  ),
+                if (hasChildren)
+                  InkWell(
+                    onTap: () => setState(() {
+                      if (isExpanded) {
+                        _expandedParents.remove(node.surfaceKey);
+                      } else {
+                        _expandedParents.add(node.surfaceKey);
+                      }
+                    }),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: borderColor.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${allChildren.length}',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: textSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            isExpanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 14,
+                            color: textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ];
+
+      if (isExpanded && visibleChildren.isNotEmpty) {
+        for (final child in visibleChildren) {
+          rows.addAll(buildNodeRows(child, depth + 1));
+        }
       }
+      return rows;
     }
 
     return Container(
@@ -942,151 +1056,14 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                   initiallyExpanded: entry.key == 'Homepage Sections' ||
                       entry.key == 'Global & Search' ||
                       entry.key == 'Collections' ||
+                      entry.key == 'Categories' ||
                       _locationQuery.isNotEmpty,
                   tilePadding: const EdgeInsets.symmetric(horizontal: 12),
                   title: Text(
                     '${entry.key} (${entry.value.length})',
                     style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w800, color: textSecondary),
                   ),
-                  children: entry.value.expand((s) {
-                    final allChildren = s.surfaceType == 'COLLECTION'
-                        ? (subCollectionsByParent[s.refId ?? ''] ?? const <MerchandisingSurfaceSummary>[])
-                        : (s.surfaceType == 'CATEGORY'
-                            ? (subCategoriesByParent[s.refId ?? ''] ?? const <MerchandisingSurfaceSummary>[])
-                            : const <MerchandisingSurfaceSummary>[]);
-                    final visibleChildren = _locationQuery.isEmpty
-                        ? allChildren
-                        : (matchesSearch(s) ? allChildren : allChildren.where(matchesSearch).toList());
-                    final hasChildren = allChildren.isNotEmpty;
-                    final isParentExpanded = _expandedParents.contains(s.surfaceKey) ||
-                        (_locationQuery.isNotEmpty && visibleChildren.isNotEmpty) ||
-                        visibleChildren.any((c) => c.surfaceKey == _selectedKey);
-                    final isSelected = s.surfaceKey == _selectedKey;
-
-                    final rows = <Widget>[
-                      InkWell(
-                        onTap: () => _selectSurface(s.surfaceKey),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                          color: isSelected ? const Color(0xFF059669).withValues(alpha: 0.12) : null,
-                          child: Row(
-                            children: [
-                              _buildSurfaceThumb(s.imageUrl, size: 22),
-                              Expanded(
-                                child: Text(
-                                  s.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                                    color: isSelected ? const Color(0xFF059669) : textPrimary,
-                                  ),
-                                ),
-                              ),
-                              if (s.hasUnpublishedDraft)
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  margin: const EdgeInsets.only(right: 6),
-                                  decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
-                                ),
-                              if (!s.sectionEnabled)
-                                const Padding(
-                                  padding: EdgeInsets.only(right: 4),
-                                  child: Icon(Icons.visibility_off_outlined, size: 13, color: Color(0xFFDC2626)),
-                                ),
-                              if (hasChildren)
-                                InkWell(
-                                  onTap: () => setState(() {
-                                    if (isParentExpanded) {
-                                      _expandedParents.remove(s.surfaceKey);
-                                    } else {
-                                      _expandedParents.add(s.surfaceKey);
-                                    }
-                                  }),
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: borderColor.withValues(alpha: 0.45),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          '${allChildren.length}',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w700,
-                                            color: textSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 2),
-                                        Icon(
-                                          isParentExpanded
-                                              ? Icons.keyboard_arrow_up_rounded
-                                              : Icons.keyboard_arrow_down_rounded,
-                                          size: 14,
-                                          color: textSecondary,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ];
-
-                    if (isParentExpanded && visibleChildren.isNotEmpty) {
-                      for (final child in visibleChildren) {
-                        final isChildSelected = child.surfaceKey == _selectedKey;
-                        final shortName = child.title.contains('→')
-                            ? child.title.split('→').last.trim()
-                            : child.title;
-                        rows.add(
-                          InkWell(
-                            onTap: () => _selectSurface(child.surfaceKey),
-                            child: Container(
-                              padding: const EdgeInsets.fromLTRB(28, 6, 14, 6),
-                              color: isChildSelected ? const Color(0xFF059669).withValues(alpha: 0.12) : null,
-                              child: Row(
-                                children: [
-                                  _buildSurfaceThumb(child.imageUrl, size: 20),
-                                  Expanded(
-                                    child: Text(
-                                      shortName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 11.5,
-                                        fontWeight: isChildSelected ? FontWeight.w800 : FontWeight.w500,
-                                        color: isChildSelected ? const Color(0xFF059669) : textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                  if (child.hasUnpublishedDraft)
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      margin: const EdgeInsets.only(right: 6),
-                                      decoration: const BoxDecoration(color: Color(0xFFF59E0B), shape: BoxShape.circle),
-                                    ),
-                                  if (!child.sectionEnabled)
-                                    const Icon(Icons.visibility_off_outlined, size: 12, color: Color(0xFFDC2626)),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                    }
-
-                    return rows;
-                  }).toList(),
+                  children: entry.value.expand((s) => buildNodeRows(s, 0)).toList(),
                 );
               }).toList(),
             ),

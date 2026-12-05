@@ -869,9 +869,7 @@ class _OrdersViewState extends State<OrdersView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            InkWell(
-              onTap: () => widget.onSelectOrder(o),
-              child: Padding(
+            Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1499,7 +1497,6 @@ class _OrdersViewState extends State<OrdersView> {
                     ),
                   ],
                 ),
-              ),
             ),
 
             // Animated Multi-Product Packing Manifest (expanded by default for dispatch!)

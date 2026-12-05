@@ -64,6 +64,24 @@ class ApiEndpoints {
 
   // Hero Banners
   static const String adminBanners = '/api/v1/admin/banners';
+
+  // Centralized Merchandising Studio
+  static const String adminMerchandisingSurfaces = '/api/v1/admin/merchandising/surfaces';
+  static String adminMerchandisingDetail(String surfaceKey, {String mode = 'draft'}) =>
+      '/api/v1/admin/merchandising/surfaces/detail?surfaceKey=${Uri.encodeQueryComponent(surfaceKey)}&mode=$mode';
+  static String adminMerchandisingDraft(String surfaceKey) =>
+      '/api/v1/admin/merchandising/surfaces/draft?surfaceKey=${Uri.encodeQueryComponent(surfaceKey)}';
+  static String adminMerchandisingPublish(String surfaceKey) =>
+      '/api/v1/admin/merchandising/surfaces/publish?surfaceKey=${Uri.encodeQueryComponent(surfaceKey)}';
+  static String adminMerchandisingVisibility(String surfaceKey) =>
+      '/api/v1/admin/merchandising/surfaces/visibility?surfaceKey=${Uri.encodeQueryComponent(surfaceKey)}';
+  static String adminMerchandisingSnapshots(String surfaceKey) =>
+      '/api/v1/admin/merchandising/surfaces/snapshots?surfaceKey=${Uri.encodeQueryComponent(surfaceKey)}';
+  static String adminMerchandisingRevert(String surfaceKey, int version, {bool publishNow = false}) =>
+      '/api/v1/admin/merchandising/surfaces/revert/$version?surfaceKey=${Uri.encodeQueryComponent(surfaceKey)}&publishNow=$publishNow';
+  static const String adminMerchandisingBulkPlace = '/api/v1/admin/merchandising/bulk-place';
+  static String adminMerchandisingProductPlacements(String productId) =>
+      '/api/v1/admin/merchandising/products/$productId/placements';
   static const String adminBannersReorder = '/api/v1/admin/banners/reorder';
   static String adminBannerById(String bannerId) => '/api/v1/admin/banners/$bannerId';
   static String adminBannerImage(String bannerId) => '/api/v1/admin/banners/$bannerId/image';

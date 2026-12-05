@@ -25,6 +25,7 @@ class WebSocketService {
   final _productUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
   final _categoryUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
   final _collectionUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
+  final _merchandisingUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
   final _orderUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
   final _userUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
   final _salesPermissionUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
@@ -34,6 +35,7 @@ class WebSocketService {
   Stream<Map<String, dynamic>> get productUpdates => _productUpdatesController.stream;
   Stream<Map<String, dynamic>> get categoryUpdates => _categoryUpdatesController.stream;
   Stream<Map<String, dynamic>> get collectionUpdates => _collectionUpdatesController.stream;
+  Stream<Map<String, dynamic>> get merchandisingUpdates => _merchandisingUpdatesController.stream;
   Stream<Map<String, dynamic>> get orderUpdates => _orderUpdatesController.stream;
   Stream<Map<String, dynamic>> get userUpdates => _userUpdatesController.stream;
   Stream<Map<String, dynamic>> get salesPermissionUpdates => _salesPermissionUpdatesController.stream;
@@ -190,6 +192,8 @@ class WebSocketService {
           _categoryUpdatesController.add(decoded);
         } else if (event.startsWith('collections:')) {
           _collectionUpdatesController.add(decoded);
+        } else if (event.startsWith('merchandising:')) {
+          _merchandisingUpdatesController.add(decoded);
         } else if (event.startsWith('orders:')) {
           _orderUpdatesController.add(decoded);
         } else if (event.startsWith('users:')) {

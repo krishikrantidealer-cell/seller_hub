@@ -261,6 +261,15 @@ class DashboardSidebar extends StatelessWidget {
                           isDark: isDark,
                           isSelected: selectedIndex == 8,
                         ),
+                      if (canUsers)
+                        _buildSidebarNavItem(
+                          context: context,
+                          index: 9,
+                          title: 'Bulk Enquiries',
+                          icon: Icons.request_quote_rounded,
+                          isDark: isDark,
+                          isSelected: selectedIndex == 9,
+                        ),
                       if (isAdmin)
                         _buildSidebarNavItem(
                           context: context,

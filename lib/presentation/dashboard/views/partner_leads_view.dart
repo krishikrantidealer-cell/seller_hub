@@ -401,7 +401,7 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${lead.city}, ${lead.country}${lead.webAddress.isNotEmpty ? ' • ${lead.webAddress}' : ''} • ${_formatDate(lead.createdAt)}',
+                                '${lead.city}${lead.state.isNotEmpty ? ', ${lead.state}' : ''}${lead.pincode.isNotEmpty ? ' - ${lead.pincode}' : ''}${lead.webAddress.isNotEmpty ? ' • ${lead.webAddress}' : ''} • ${_formatDate(lead.createdAt)}',
                                 style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
                               ),
                             ],

@@ -4,6 +4,8 @@ class PartnerLead {
   final String phone;
   final String email;
   final String city;
+  final String state;
+  final String pincode;
   final String country;
   final String companyName;
   final String webAddress;
@@ -18,6 +20,8 @@ class PartnerLead {
     required this.phone,
     required this.email,
     required this.city,
+    this.state = '',
+    this.pincode = '',
     required this.country,
     required this.companyName,
     required this.webAddress,
@@ -34,6 +38,8 @@ class PartnerLead {
       phone: json['phone']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
       city: json['city']?.toString() ?? '',
+      state: json['state']?.toString() ?? '',
+      pincode: json['pincode']?.toString() ?? '',
       country: json['country']?.toString() ?? 'India',
       companyName: json['companyName']?.toString() ?? '',
       webAddress: json['webAddress']?.toString() ?? '',

@@ -26,6 +26,7 @@ import 'package:seller_hub/presentation/dashboard/views/access_management_view.d
 import 'package:seller_hub/presentation/dashboard/views/admin_create_order_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/banners_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/merchandising_studio_view.dart';
+import 'package:seller_hub/presentation/dashboard/views/bulk_enquiries_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/partner_leads_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/categories_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/catalog_view.dart';
@@ -772,6 +773,11 @@ class _DashboardViewState extends State<DashboardView> {
       return const PartnerLeadsView();
     }
 
+    // Nav Index 9: Bulk Enquiries
+    if (_selectedNavIndex == 9) {
+      return const BulkEnquiriesView();
+    }
+
     // Nav Index 7: Admin-Only Access Management
     if (_selectedNavIndex == 7) {
       final isAdmin = context.read<AuthBloc>().state.session?.isAdmin ?? false;
@@ -890,6 +896,7 @@ class _DashboardViewState extends State<DashboardView> {
       case 5:
         return session.hasAnyPermission(['ORDERS_VIEW', 'ORDERS_CREATE', 'ORDERS_MANAGE']);
       case 8:
+      case 9:
         return session.hasPermission('USERS_SELLERS_VIEW');
       case 7:
         return false;

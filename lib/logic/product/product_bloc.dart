@@ -304,7 +304,7 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
   ) {
     try {
       final payload = event.payload;
-      final eventName = payload['event'] as String?;
+      final eventName = payload['event']?.toString();
       final rawData = payload['data'] ?? payload['product'] ?? payload;
 
       // 1. Live Inventory Stock Update event (inventory:stock_update)
@@ -313,7 +313,9 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
         final dataMap = rawData is Map ? Map<String, dynamic>.from(rawData) : <String, dynamic>{};
         final pId = (dataMap['productId'] ?? '').toString();
         final variantId = dataMap['variantId']?.toString();
-        final newStock = int.tryParse(dataMap['stock'].toString()) ?? 0;
+        final rawStock = dataMap['stock'];
+        final newStock = rawStock == null ? null : int.tryParse(rawStock.toString());
+        if (newStock == null) return;
 
         final idx = state.products.indexWhere(
           (p) => (p.id.isNotEmpty && p.id == pId) || (p.productCode.isNotEmpty && p.productCode == pId),
@@ -345,7 +347,9 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
         final pId = (rawData['productId'] ?? '').toString();
         if (pId.isNotEmpty) {
           final updatedList = state.products.where((p) => p.id != pId && p.productCode != pId).toList();
+          final updatedAll = state.allCatalogProducts.where((p) => p.id != pId && p.productCode != pId).toList();
           emit(state.copyWith(
+            allCatalogProducts: updatedAll,
             pageData: ProductPageData(
               content: updatedList,
               page: state.pageData.page,

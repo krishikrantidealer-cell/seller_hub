@@ -223,7 +223,7 @@ class _OrdersViewState extends State<OrdersView> {
     final paginatedOrders = totalItems == 0 ? <MarketplaceOrder>[] : filtered.sublist(startIndex, endIndex);
 
     final totalRevenue = widget.orders
-        .where((o) => o.paymentStatus == 'PAID')
+        .where((o) => o.paymentStatus.toUpperCase() == 'PAID')
         .fold<double>(0.0, (sum, o) => sum + o.grandTotal);
 
     return Column(
@@ -357,7 +357,7 @@ class _OrdersViewState extends State<OrdersView> {
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
-                  value: _selectedSeller,
+                  value: _sellerOptions.contains(_selectedSeller) ? _selectedSeller : 'All Sellers',
                   isDense: true,
                   icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
                   style: GoogleFonts.plusJakartaSans(

@@ -7,6 +7,19 @@ import 'package:seller_hub/logic/product/product_event.dart';
 import 'package:seller_hub/logic/product/product_state.dart';
 
 class MockProductRepository implements ProductRepository {
+  @override
+  Future<int> bulkAssignCollections(List<Map<String, dynamic>> updates) async {
+    return updates.length;
+  }
+
+  @override
+  Future<Product> deleteProductImages({
+    required String productId,
+    required List<String> imageIds,
+  }) async {
+    throw UnimplementedError();
+  }
+
   bool shouldThrow = false;
   String errorMessage = 'Failed to fetch products';
   ProductPageData? pageDataToReturn;

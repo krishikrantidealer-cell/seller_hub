@@ -62,6 +62,8 @@ class PartnerLead {
       phone: phone,
       email: email,
       city: city,
+      state: state,
+      pincode: pincode,
       country: country,
       companyName: companyName,
       webAddress: webAddress,

@@ -447,7 +447,7 @@ class _BannersViewState extends State<BannersView> {
     final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSecondary = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final session = context.watch<AuthBloc>().state.session;
-    final canManage = session == null || session.isAdmin || session.hasPermission('CATALOG_MANAGE');
+    final canManage = session != null && (session.isAdmin || session.hasPermission('CATALOG_MANAGE'));
 
     return SingleChildScrollView(
       padding: EdgeInsets.symmetric(horizontal: widget.isWide ? 32 : 16, vertical: 8),

@@ -85,8 +85,15 @@ class ApiClient {
         final newRefresh = payload['refreshToken'] as String? ?? refreshToken;
         if (newAccess.isNotEmpty) {
           final existingUserId = await _tokenStorage.getUserId() ?? '';
-          final existingRole = await _tokenStorage.getRole() ?? 'ROLE_ADMIN';
+          final existingRole = await _tokenStorage.getRole() ?? '';
           final existingPhone = await _tokenStorage.getPhoneNumber();
+          final existingEmail = await _tokenStorage.getEmail();
+          final existingFullName = await _tokenStorage.getFullName();
+          final existingPerms = await _tokenStorage.getPermissions();
+          final rawPerms = payload['permissions'];
+          final nextPerms = rawPerms is List
+              ? rawPerms.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+              : existingPerms;
           await _tokenStorage.saveSession(
             accessToken: newAccess,
             refreshToken: newRefresh,
@@ -97,6 +104,9 @@ class ApiClient {
                 ? payload['role'] as String
                 : existingRole,
             phoneNumber: payload['phoneNumber'] as String? ?? existingPhone,
+            email: payload['email'] as String? ?? existingEmail,
+            fullName: payload['fullName'] as String? ?? existingFullName,
+            permissions: nextPerms,
           );
           completer.complete(true);
           return true;

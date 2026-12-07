@@ -80,7 +80,7 @@ class AuthDataDto {
       phoneNumber: json['phoneNumber'] as String?,
       email: json['email'] as String?,
       fullName: json['fullName'] as String?,
-      role: json['role'] as String? ?? 'ROLE_ADMIN',
+      role: json['role'] as String? ?? '',
       isProfileComplete: json['isProfileComplete'] as bool? ?? true,
       permissions: perms,
     );

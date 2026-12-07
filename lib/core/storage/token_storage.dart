@@ -93,17 +93,17 @@ class TokenStorage {
     Duration skew = const Duration(seconds: 30),
   }) {
     final parts = token.split('.');
-    if (parts.length != 3) return false;
+    if (parts.length != 3) return true;
     try {
       final normalized = base64Url.normalize(parts[1]);
       final payload = jsonDecode(utf8.decode(base64Url.decode(normalized)));
-      if (payload is! Map<String, dynamic>) return false;
+      if (payload is! Map<String, dynamic>) return true;
       final exp = payload['exp'];
-      if (exp is! num) return false;
+      if (exp is! num) return true;
       final expiry = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000, isUtc: true);
       return DateTime.now().toUtc().add(skew).isAfter(expiry);
     } catch (_) {
-      return false;
+      return true;
     }
   }
 
@@ -124,6 +124,9 @@ class TokenStorage {
       prefs.remove(_keyUserId),
       prefs.remove(_keyRole),
       prefs.remove(_keyPhoneNumber),
+      prefs.remove(_keyEmail),
+      prefs.remove(_keyFullName),
+      prefs.remove(_keyPermissions),
     ]);
   }
 

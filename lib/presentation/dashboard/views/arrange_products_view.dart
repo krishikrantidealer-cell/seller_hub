@@ -363,7 +363,7 @@ class _ArrangeProductsViewState extends State<ArrangeProductsView> {
     final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSecondary = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final session = context.watch<AuthBloc>().state.session;
-    final canManage = session == null || session.isAdmin || session.hasPermission('CATALOG_MANAGE');
+    final canManage = session != null && (session.isAdmin || session.hasPermission('CATALOG_MANAGE'));
     final catState = context.watch<CategoryBloc>().state;
     final categories = catState.rootCategories;
 

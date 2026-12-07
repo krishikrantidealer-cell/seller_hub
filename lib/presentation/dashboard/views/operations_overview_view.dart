@@ -370,6 +370,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
               inTransit: inTransitCount,
               delivered: deliveredCount,
               rtoOrCancelled: rtoOrCancelledCount,
+              filteredTotalOrders: filteredOrders.length,
             );
 
             if (twoCol) {
@@ -987,6 +988,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
     required int inTransit,
     required int delivered,
     required int rtoOrCancelled,
+    required int filteredTotalOrders,
   }) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -1010,7 +1012,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
     final weekGmv = dayGmv.fold<double>(0.0, (s, v) => s + v);
     final weekOrders = dayCounts.fold<int>(0, (s, v) => s + v);
 
-    final totalOrders = widget.orders.length;
+    final totalOrders = filteredTotalOrders;
     final stages = [
       ('Pending', pending, const Color(0xFFD97706)),
       ('Confirmed', confirmed, const Color(0xFF0284C7)),

@@ -81,7 +81,7 @@ class AuthRepositoryImpl implements AuthRepository {
       phoneNumber: phoneNumber,
       email: email,
       fullName: fullName,
-      role: role ?? 'ROLE_ADMIN',
+      role: role ?? '',
       accessToken: accessToken,
       refreshToken: refreshToken ?? '',
       tokenType: 'Bearer',

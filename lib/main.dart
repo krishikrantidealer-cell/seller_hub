@@ -14,6 +14,7 @@ import 'logic/admin_user/customer_bloc.dart';
 import 'logic/admin_user/seller_bloc.dart';
 import 'logic/auth/auth_bloc.dart';
 import 'logic/auth/auth_event.dart';
+import 'logic/auth/auth_state.dart';
 import 'logic/category/category_bloc.dart';
 import 'logic/category/category_event.dart';
 import 'logic/collection/collection_bloc.dart';
@@ -74,36 +75,51 @@ class SellerHubApp extends StatelessWidget {
           BlocProvider<ProductBloc>(
             create: (ctx) => ProductBloc(
               productRepository: ctx.read<ProductRepository>(),
-            )..add(const InitializeProducts(page: 0, size: 20)),
+            ),
           ),
           BlocProvider<CollectionBloc>(
             create: (ctx) => CollectionBloc(
               collectionRepository: ctx.read<CollectionRepository>(),
-            )..add(const InitializeCollections()),
+            ),
           ),
           BlocProvider<CategoryBloc>(
             create: (ctx) => CategoryBloc(
               categoryRepository: ctx.read<CategoryRepository>(),
-            )..add(const InitializeCategories()),
+            ),
           ),
           BlocProvider<SellerBloc>(
             create: (ctx) => SellerBloc(
               repository: ctx.read<AdminUserRepository>(),
-            )..add(const InitializeAdminUsers()),
+            ),
           ),
           BlocProvider<CustomerBloc>(
             create: (ctx) => CustomerBloc(
               repository: ctx.read<AdminUserRepository>(),
-            )..add(const InitializeAdminUsers()),
+            ),
           ),
           BlocProvider<OrderBloc>(
             create: (_) => OrderBloc(
               apiClient: InjectionContainer.instance.apiClient,
-            )..add(const LoadAdminOrders(page: 0, size: 50)),
+            ),
           ),
         ],
-        child: BlocBuilder<ThemeBloc, ThemeState>(
-          builder: (context, themeState) {
+        child: BlocListener<AuthBloc, AuthState>(
+          listenWhen: (prev, curr) => prev.status != curr.status,
+          listener: (context, authState) {
+            if (authState.status == AuthStatus.authenticated) {
+              context.read<ProductBloc>().add(const InitializeProducts(page: 0, size: 20));
+              context.read<CollectionBloc>().add(const InitializeCollections());
+              context.read<CategoryBloc>().add(const InitializeCategories());
+              context.read<SellerBloc>().add(const InitializeAdminUsers());
+              context.read<CustomerBloc>().add(const InitializeAdminUsers());
+              context.read<OrderBloc>().add(const LoadAdminOrders(page: 0, size: 50));
+            } else if (authState.status == AuthStatus.unauthenticated) {
+              context.read<OrderBloc>().add(const ResetAdminOrders());
+              AppRouter.router.go('/login');
+            }
+          },
+          child: BlocBuilder<ThemeBloc, ThemeState>(
+            builder: (context, themeState) {
             return MaterialApp.router(
               title: '${themeState.brandName} — Enterprise Agri-Commerce',
               debugShowCheckedModeBanner: false,
@@ -124,6 +140,7 @@ class SellerHubApp extends StatelessWidget {
               themeAnimationCurve: Curves.easeInOutCubic,
             );
           },
+        ),
         ),
       ),
     );

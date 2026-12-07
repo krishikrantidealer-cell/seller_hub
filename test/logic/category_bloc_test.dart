@@ -77,6 +77,8 @@ class MockCategoryRemoteDataSource implements CategoryRemoteDataSource {
     int? sortOrder,
     String? iconUrl,
     bool isActive = true,
+    bool isFeatured = false,
+    bool showOnHome = false,
   }) async {
     return CategoryItem(
       id: 'new_cat',
@@ -99,6 +101,8 @@ class MockCategoryRemoteDataSource implements CategoryRemoteDataSource {
     int? sortOrder,
     String? iconUrl,
     bool isActive = true,
+    bool isFeatured = false,
+    bool showOnHome = false,
   }) async {
     return CategoryItem(
       id: id,

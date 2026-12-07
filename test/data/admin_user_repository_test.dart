@@ -11,6 +11,11 @@ class MockAdminUserRemoteDataSource implements AdminUserRemoteDataSource {
   bool throwError = false;
 
   @override
+  Future<String> uploadSellerLogo(PlatformFile file) async {
+    return 'https://example.com/logo.png';
+  }
+
+  @override
   Future<AdminUserPageData> getUsers({
     required String role,
     int page = 0,

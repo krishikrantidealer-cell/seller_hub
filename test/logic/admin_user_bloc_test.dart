@@ -9,6 +9,11 @@ import 'package:seller_hub/logic/admin_user/customer_bloc.dart';
 import 'package:seller_hub/logic/admin_user/seller_bloc.dart';
 
 class FakeAdminUserRepository implements AdminUserRepository {
+  @override
+  Future<String> uploadSellerLogo(PlatformFile file) async {
+    return 'https://example.com/logo.png';
+  }
+
   AdminUserPageData? cachedSellers;
   AdminUserPageData? cachedCustomers;
 

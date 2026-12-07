@@ -593,7 +593,7 @@ class _DashboardViewState extends State<DashboardView> {
         );
       }
       return OperationsOverviewView(
-        products: products,
+        products: allProducts,
         sellers: sellers,
         orders: ordersList,
         onSelectOrder: (order) => setState(() {
@@ -881,7 +881,8 @@ class _DashboardViewState extends State<DashboardView> {
   }
 
   bool _isNavIndexPermitted(int index, dynamic session) {
-    if (session == null || session.isAdmin == true) return true;
+    if (session == null) return false;
+    if (session.isAdmin == true) return true;
     switch (index) {
       case 0:
         return session.hasPermission('DASHBOARD_VIEW');

@@ -180,21 +180,21 @@ class DashboardSidebar extends StatelessWidget {
             child: BlocBuilder<AuthBloc, AuthState>(
               builder: (context, authState) {
                 final session = authState.session;
-                final canDashboard = session?.hasPermission('DASHBOARD_VIEW') ?? true;
-                final canCatalog = session?.hasAnyPermission(['CATALOG_VIEW', 'CATALOG_MANAGE']) ?? true;
+                final canDashboard = session?.hasPermission('DASHBOARD_VIEW') ?? false;
+                final canCatalog = session?.hasAnyPermission(['CATALOG_VIEW', 'CATALOG_MANAGE']) ?? false;
                 final canUsers = session?.hasAnyPermission([
                       'USERS_SELLERS_VIEW',
                       'USERS_CUSTOMERS_VIEW',
                       'USERS_CUSTOMERS_MANAGE',
                     ]) ??
-                    true;
+                    false;
                 final canOrders = session?.hasAnyPermission([
                       'ORDERS_VIEW',
                       'ORDERS_CREATE',
                       'ORDERS_MANAGE',
                     ]) ??
-                    true;
-                final isAdmin = session?.isAdmin ?? true;
+                    false;
+                final isAdmin = session?.isAdmin ?? false;
 
                 return SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(vertical: 6),

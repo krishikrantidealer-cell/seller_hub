@@ -86,6 +86,12 @@ class _DashboardViewState extends State<DashboardView> {
   @override
   void initState() {
     super.initState();
+    final initialSession = context.read<AuthBloc>().state.session;
+    if (initialSession != null &&
+        !initialSession.isAdmin &&
+        !_isNavIndexPermitted(_selectedNavIndex, initialSession)) {
+      _selectedNavIndex = _firstPermittedNavIndex(initialSession) ?? _selectedNavIndex;
+    }
     // Connect to WebSocket server to receive live changes
     WebSocketService().connect();
 
@@ -247,7 +253,7 @@ class _DashboardViewState extends State<DashboardView> {
                     listenWhen: (prev, curr) => prev.session?.permissions != curr.session?.permissions,
                     listener: (context, authState) {
                       final session = authState.session;
-                      if (session == null || !session.isSalesAgent) return;
+                      if (session == null || session.isAdmin) return;
                       final fallback = _firstPermittedNavIndex(session);
                       if (!_isNavIndexPermitted(_selectedNavIndex, session) && fallback != null) {
                         setState(() {
@@ -263,7 +269,7 @@ class _DashboardViewState extends State<DashboardView> {
                     child: Builder(
                       builder: (context) {
                         final session = context.watch<AuthBloc>().state.session;
-                        if (session != null && session.isSalesAgent && !_isNavIndexPermitted(_selectedNavIndex, session)) {
+                        if (session != null && !session.isAdmin && !_isNavIndexPermitted(_selectedNavIndex, session)) {
                           final fallback = _firstPermittedNavIndex(session);
                           if (fallback == null) {
                             return Center(
@@ -284,6 +290,7 @@ class _DashboardViewState extends State<DashboardView> {
                               setState(() => _selectedNavIndex = fallback);
                             }
                           });
+                          return const Center(child: CircularProgressIndicator());
                         }
                         return (_selectedNavIndex >= 1 && _selectedNavIndex <= 3)
                             ? _buildCatalogSection(

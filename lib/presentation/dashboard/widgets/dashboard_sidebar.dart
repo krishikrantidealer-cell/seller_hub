@@ -282,7 +282,7 @@ class DashboardSidebar extends StatelessWidget {
                           isDark: isDark,
                           isSelected: selectedIndex == 9,
                         ),
-                      if (canMarketing)
+                      if (!isAdmin && canMarketing)
                         _buildSidebarNavItem(
                           context: context,
                           index: 10,

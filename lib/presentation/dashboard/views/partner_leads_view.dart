@@ -192,7 +192,7 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
     final filtered = _leads.where((l) {
       if (_statusFilter != 'ALL' && l.status != _statusFilter) return false;
       if (_query.isEmpty) return true;
-      final hay = '${l.name} ${l.companyName} ${l.phone} ${l.email} ${l.city} ${l.companyActivities}'.toLowerCase();
+      final hay = '${l.name} ${l.companyName} ${l.phone} ${l.email} ${l.city} ${l.state} ${l.pincode} ${l.productCategories} ${l.gstNumber} ${l.companyActivities}'.toLowerCase();
       return hay.contains(_query);
     }).toList();
 
@@ -245,7 +245,7 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
           spacing: 12,
           runSpacing: 12,
           children: [
-            _buildStatCard('Total Leads', _leads.length, const Color(0xFF0F172A), surfaceColor, borderColor, textSecondary),
+            _buildStatCard('Total Leads', _leads.length, textPrimary, surfaceColor, borderColor, textSecondary),
             _buildStatCard('New', newCount, const Color(0xFF2563EB), surfaceColor, borderColor, textSecondary),
             _buildStatCard('Contacted', contactedCount, const Color(0xFFD97706), surfaceColor, borderColor, textSecondary),
             _buildStatCard('Approved', approvedCount, const Color(0xFF059669), surfaceColor, borderColor, textSecondary),
@@ -445,7 +445,9 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '${lead.name} • ${lead.phone} • ${lead.email}',
+                                [lead.name, lead.phone, lead.email]
+                                    .where((s) => s.trim().isNotEmpty)
+                                    .join(' • '),
                                 style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w600, color: textPrimary),
                               ),
                               const SizedBox(height: 2),
@@ -494,40 +496,93 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Company Activities',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w800, color: textSecondary),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            lead.companyActivities,
-                            style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textPrimary),
-                          ),
-                          if (lead.notes.isNotEmpty) ...[
-                            const Divider(height: 14),
-                            Text(
-                              'Admin Notes: ${lead.notes}',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF059669),
+                    if (lead.productCategories.isNotEmpty ||
+                        lead.approxSkuCount.isNotEmpty ||
+                        lead.gstNumber.isNotEmpty ||
+                        lead.companyActivities.isNotEmpty ||
+                        lead.notes.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: borderColor.withValues(alpha: 0.6)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (lead.productCategories.isNotEmpty ||
+                                lead.approxSkuCount.isNotEmpty ||
+                                lead.gstNumber.isNotEmpty)
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                children: [
+                                  if (lead.productCategories.isNotEmpty)
+                                    _buildDetailPill(
+                                      Icons.category_outlined,
+                                      'Categories',
+                                      lead.productCategories,
+                                      isDark,
+                                      textPrimary,
+                                      textSecondary,
+                                    ),
+                                  if (lead.approxSkuCount.isNotEmpty)
+                                    _buildDetailPill(
+                                      Icons.inventory_2_outlined,
+                                      'Approx. SKUs',
+                                      lead.approxSkuCount,
+                                      isDark,
+                                      textPrimary,
+                                      textSecondary,
+                                    ),
+                                  if (lead.gstNumber.isNotEmpty)
+                                    _buildDetailPill(
+                                      Icons.receipt_long_outlined,
+                                      'GSTIN',
+                                      lead.gstNumber,
+                                      isDark,
+                                      textPrimary,
+                                      textSecondary,
+                                    ),
+                                ],
                               ),
-                            ),
+                            if (lead.companyActivities.isNotEmpty) ...[
+                              if (lead.productCategories.isNotEmpty ||
+                                  lead.approxSkuCount.isNotEmpty ||
+                                  lead.gstNumber.isNotEmpty)
+                                const SizedBox(height: 8),
+                              Text(
+                                'Company Activities',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w800, color: textSecondary),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                lead.companyActivities,
+                                style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textPrimary),
+                              ),
+                            ],
+                            if (lead.notes.isNotEmpty) ...[
+                              if (lead.productCategories.isNotEmpty ||
+                                  lead.approxSkuCount.isNotEmpty ||
+                                  lead.gstNumber.isNotEmpty ||
+                                  lead.companyActivities.isNotEmpty)
+                                const Divider(height: 16),
+                              Text(
+                                'Admin Notes: ${lead.notes}',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF059669),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               );
@@ -582,6 +637,49 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildDetailPill(
+    IconData icon,
+    String label,
+    String value,
+    bool isDark,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF161E2E) : Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isDark ? const Color(0xFF1F2937) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13.5, color: const Color(0xFF059669)),
+          const SizedBox(width: 6),
+          Text(
+            '$label: ',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: textSecondary,
+            ),
+          ),
+          Text(
+            value,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: textPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }

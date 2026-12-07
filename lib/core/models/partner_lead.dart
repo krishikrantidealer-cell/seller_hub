@@ -12,6 +12,9 @@ class PartnerLead {
   final String companyName;
   final String webAddress;
   final String companyActivities;
+  final String productCategories;
+  final String approxSkuCount;
+  final String gstNumber;
   final String status;
   final String notes;
   final DateTime? createdAt;
@@ -29,6 +32,9 @@ class PartnerLead {
     required this.companyName,
     required this.webAddress,
     required this.companyActivities,
+    this.productCategories = '',
+    this.approxSkuCount = '',
+    this.gstNumber = '',
     required this.status,
     required this.notes,
     this.createdAt,
@@ -48,6 +54,9 @@ class PartnerLead {
       companyName: json['companyName']?.toString() ?? '',
       webAddress: json['webAddress']?.toString() ?? '',
       companyActivities: json['companyActivities']?.toString() ?? '',
+      productCategories: json['productCategories']?.toString() ?? '',
+      approxSkuCount: json['approxSkuCount']?.toString() ?? '',
+      gstNumber: json['gstNumber']?.toString() ?? '',
       status: (json['status']?.toString() ?? 'NEW').toUpperCase(),
       notes: json['notes']?.toString() ?? '',
       createdAt: json['createdAt'] != null
@@ -77,6 +86,9 @@ class PartnerLead {
       companyName: companyName,
       webAddress: webAddress,
       companyActivities: companyActivities,
+      productCategories: productCategories,
+      approxSkuCount: approxSkuCount,
+      gstNumber: gstNumber,
       status: status ?? this.status,
       notes: notes ?? this.notes,
       createdAt: createdAt,

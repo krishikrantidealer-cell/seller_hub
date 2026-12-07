@@ -931,12 +931,40 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
       final rows = <Widget>[
         InkWell(
           onTap: () => _selectSurface(node.surfaceKey),
+          borderRadius: BorderRadius.circular(8),
           child: Container(
-            padding: EdgeInsets.fromLTRB(leftPad, 7, 12, 7),
-            color: isSelected ? const Color(0xFF059669).withValues(alpha: 0.12) : null,
+            margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            padding: EdgeInsets.fromLTRB(leftPad - 4, 7, 10, 7),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? const Color(0xFF059669).withValues(alpha: 0.12)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+              border: isSelected
+                  ? Border.all(color: const Color(0xFF059669).withValues(alpha: 0.3))
+                  : null,
+            ),
             child: Row(
               children: [
-                _buildSurfaceThumb(node.imageUrl, size: depth == 0 ? 22 : 18),
+                if (node.imageUrl.trim().isNotEmpty)
+                  _buildSurfaceThumb(node.imageUrl, size: depth == 0 ? 22 : 18)
+                else
+                  Container(
+                    width: depth == 0 ? 22 : 18,
+                    height: depth == 0 ? 22 : 18,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? const Color(0xFF059669).withValues(alpha: 0.18)
+                          : borderColor.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Icon(
+                      _iconForSurface(node),
+                      size: depth == 0 ? 13 : 11,
+                      color: isSelected ? const Color(0xFF059669) : textSecondary,
+                    ),
+                  ),
                 Expanded(
                   child: Text(
                     displayTitle,
@@ -1023,13 +1051,34 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Website Locations',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w800, color: textPrimary)),
-                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF059669).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.location_on_outlined, size: 15, color: Color(0xFF059669)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Website Locations',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 SizedBox(
                   height: 36,
                   child: TextField(
@@ -1039,8 +1088,19 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                       hintText: 'Filter sections, categories, brands...',
                       hintStyle: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
                       prefixIcon: Icon(Icons.search_rounded, size: 16, color: textSecondary),
+                      filled: true,
+                      fillColor: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF8FAFC),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: borderColor),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Color(0xFF059669), width: 1.3),
+                      ),
                     ),
                   ),
                 ),
@@ -1052,18 +1112,27 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 6),
               children: grouped.entries.map((entry) {
-                return ExpansionTile(
-                  initiallyExpanded: entry.key == 'Homepage Sections' ||
-                      entry.key == 'Global & Search' ||
-                      entry.key == 'Collections' ||
-                      entry.key == 'Categories' ||
-                      _locationQuery.isNotEmpty,
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-                  title: Text(
-                    '${entry.key} (${entry.value.length})',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w800, color: textSecondary),
+                return Theme(
+                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    initiallyExpanded: entry.key == 'Homepage Sections' ||
+                        entry.key == 'Global & Search' ||
+                        entry.key == 'Collections' ||
+                        entry.key == 'Categories' ||
+                        _locationQuery.isNotEmpty,
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                    childrenPadding: const EdgeInsets.only(bottom: 4),
+                    title: Text(
+                      '${entry.key} (${entry.value.length})',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.2,
+                        color: textSecondary,
+                      ),
+                    ),
+                    children: entry.value.expand((s) => buildNodeRows(s, 0)).toList(),
                   ),
-                  children: entry.value.expand((s) => buildNodeRows(s, 0)).toList(),
                 );
               }).toList(),
             ),
@@ -1073,112 +1142,245 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     );
   }
 
+  IconData _iconForSurface(MerchandisingSurfaceSummary node) {
+    if (node.surfaceKey.contains('brands')) return Icons.verified_rounded;
+    if (node.surfaceKey.contains('new-arrivals') || node.title.toLowerCase().contains('new arrival')) {
+      return Icons.auto_awesome_rounded;
+    }
+    if (node.surfaceKey.contains('buy-1-get-1') || node.title.toLowerCase().contains('buy 1')) {
+      return Icons.local_offer_rounded;
+    }
+    if (node.surfaceKey.contains('seasonal')) return Icons.wb_sunny_outlined;
+    if (node.groupLabel == 'Collections') return Icons.collections_bookmark_outlined;
+    if (node.groupLabel == 'Categories') return Icons.category_outlined;
+    if (node.groupLabel == 'Brands') return Icons.storefront_rounded;
+    return Icons.public_rounded;
+  }
+
   Widget _buildEditorPane(Color surfaceColor, Color borderColor, Color textPrimary, Color textSecondary, bool isDark) {
     final detail = _detail;
     final hasPendingDraft = _hasLocalEdits || (detail?.hasUnpublishedDraft ?? false);
+    final pinnedCount = _items.where((i) => i.pinned).length;
+    final hiddenCount = _items.where((i) => !i.visible).length;
+    final visibleCount = _items.length - hiddenCount;
 
     return Container(
       decoration: BoxDecoration(
         color: surfaceColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: borderColor),
+        boxShadow: isDark
+            ? const []
+            : const [
+                BoxShadow(
+                  color: Color(0x080F172A),
+                  blurRadius: 12,
+                  offset: Offset(0, 3),
+                ),
+              ],
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Top Studio Action Header
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_selectedSummary != null && _selectedSummary!.imageUrl.trim().isNotEmpty)
-                          _buildSurfaceThumb(_selectedSummary!.imageUrl, size: 28),
-                        Text(
-                          _selectedSummary?.title ?? _selectedKey ?? 'Select a Location',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: textPrimary),
-                        ),
-                        const SizedBox(width: 8),
-                        if (hasPendingDraft)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFEF3C7),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text('Unsaved Draft',
-                                style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 10.5, fontWeight: FontWeight.w800, color: const Color(0xFFB45309))),
+          Container(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF0F172A).withValues(alpha: 0.45) : const Color(0xFFF8FAFC),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_selectedSummary != null && _selectedSummary!.imageUrl.trim().isNotEmpty)
+                        _buildSurfaceThumb(_selectedSummary!.imageUrl, size: 38)
+                      else
+                        Container(
+                          width: 38,
+                          height: 38,
+                          margin: const EdgeInsets.only(right: 10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF059669).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFF059669).withValues(alpha: 0.25)),
                           ),
-                      ],
-                    ),
-                    Text(
-                      _isBrandOrderSurface
-                          ? '${_items.length} brands • Published v${detail?.publishedVersion ?? 0} • Drag rows to reorder homepage brands'
-                          : '${_items.length} products • Published v${detail?.publishedVersion ?? 0} • Drag rows to reorder independently',
-                      style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
-                    ),
-                  ],
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (detail != null)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                          child: Icon(
+                            _selectedSummary != null ? _iconForSurface(_selectedSummary!) : Icons.tune_rounded,
+                            size: 19,
+                            color: const Color(0xFF059669),
+                          ),
+                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(detail.sectionEnabled ? 'Section ON' : 'Section OFF',
-                              style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w700, color: textSecondary)),
-                          Switch(
-                            value: detail.sectionEnabled,
-                            activeThumbColor: const Color(0xFF059669),
-                            onChanged: _isSaving ? null : _toggleSectionEnabled,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_selectedSummary != null)
+                                Container(
+                                  margin: const EdgeInsets.only(right: 8),
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF059669).withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    _selectedSummary!.groupLabel.toUpperCase(),
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.5,
+                                      color: const Color(0xFF059669),
+                                    ),
+                                  ),
+                                ),
+                              Text(
+                                _selectedSummary?.title ?? _selectedKey ?? 'Select a Location',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  color: textPrimary,
+                                ),
+                              ),
+                              if (hasPendingDraft) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFEF3C7),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.4)),
+                                  ),
+                                  child: Text(
+                                    'Unsaved Draft',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: const Color(0xFFB45309),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            _isBrandOrderSurface
+                                ? '${_items.length} brands • Published v${detail?.publishedVersion ?? 0} • Drag rows or use # to reorder homepage brands'
+                                : '${_items.length} products • Published v${detail?.publishedVersion ?? 0} • Drag rows or use # to reorder independently',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textSecondary),
                           ),
                         ],
                       ),
-                    OutlinedButton.icon(
-                      onPressed: _items.isEmpty ? null : _openPreviewModal,
-                      icon: const Icon(Icons.visibility_outlined, size: 15),
-                      label: const Text('Preview'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _selectedKey == null ? null : _openHistoryModal,
-                      icon: const Icon(Icons.history_rounded, size: 15),
-                      label: const Text('History'),
-                    ),
-                    if (hasPendingDraft)
-                      TextButton(
-                        onPressed: _isSaving ? null : _discardDraft,
-                        child: const Text('Discard', style: TextStyle(color: Color(0xFFDC2626))),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (detail != null)
+                        Container(
+                          padding: const EdgeInsets.only(left: 10, right: 4, top: 2, bottom: 2),
+                          decoration: BoxDecoration(
+                            color: detail.sectionEnabled
+                                ? const Color(0xFF059669).withValues(alpha: 0.1)
+                                : const Color(0xFFDC2626).withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: detail.sectionEnabled
+                                  ? const Color(0xFF059669).withValues(alpha: 0.3)
+                                  : const Color(0xFFDC2626).withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                detail.sectionEnabled ? 'Section ON' : 'Section OFF',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: detail.sectionEnabled ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              SizedBox(
+                                height: 28,
+                                child: Switch(
+                                  value: detail.sectionEnabled,
+                                  activeThumbColor: const Color(0xFF059669),
+                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  onChanged: _isSaving ? null : _toggleSectionEnabled,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: _items.isEmpty ? null : _openPreviewModal,
+                        icon: const Icon(Icons.visibility_outlined, size: 15),
+                        label: const Text('Preview'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: textPrimary,
+                          backgroundColor: surfaceColor,
+                          side: BorderSide(color: borderColor),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
                       ),
-                    OutlinedButton(
-                      onPressed: (_isSaving || !_hasLocalEdits) ? null : _saveDraft,
-                      child: const Text('Save Draft'),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: (_isSaving || _selectedKey == null) ? null : _publishLive,
-                      icon: _isSaving
-                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.rocket_launch_rounded, size: 15),
-                      label: const Text('Publish Live'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF059669),
-                        foregroundColor: Colors.white,
+                      OutlinedButton.icon(
+                        onPressed: _selectedKey == null ? null : _openHistoryModal,
+                        icon: const Icon(Icons.history_rounded, size: 15),
+                        label: const Text('History'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: textPrimary,
+                          backgroundColor: surfaceColor,
+                          side: BorderSide(color: borderColor),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      if (hasPendingDraft)
+                        TextButton(
+                          onPressed: _isSaving ? null : _discardDraft,
+                          child: const Text('Discard', style: TextStyle(color: Color(0xFFDC2626))),
+                        ),
+                      OutlinedButton(
+                        onPressed: (_isSaving || !_hasLocalEdits) ? null : _saveDraft,
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: borderColor),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
+                        child: const Text('Save Draft'),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: (_isSaving || _selectedKey == null) ? null : _publishLive,
+                        icon: _isSaving
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.rocket_launch_rounded, size: 15),
+                        label: const Text('Publish Live'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
 
@@ -1228,61 +1430,117 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
 
           Divider(height: 1, color: borderColor),
 
-          // Search + Bulk Controls Bar
+          // Search + Bulk Controls + Summary Bar
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 260,
-                  height: 36,
-                  child: TextField(
-                    controller: _itemSearchCtrl,
-                    style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textPrimary),
-                    decoration: InputDecoration(
-                      hintText: _isBrandOrderSurface
-                          ? 'Highlight brand by name...'
-                          : 'Highlight product by name, SKU, ID...',
-                      hintStyle: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
-                      prefixIcon: Icon(Icons.search_rounded, size: 16, color: textSecondary),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 280,
+                        height: 36,
+                        child: TextField(
+                          controller: _itemSearchCtrl,
+                          style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textPrimary),
+                          decoration: InputDecoration(
+                            hintText: _isBrandOrderSurface
+                                ? 'Highlight brand by name...'
+                                : 'Highlight product by name, SKU, ID...',
+                            hintStyle: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
+                            prefixIcon: Icon(Icons.search_rounded, size: 16, color: textSecondary),
+                            suffixIcon: _itemQuery.isNotEmpty
+                                ? IconButton(
+                                    onPressed: () => _itemSearchCtrl.clear(),
+                                    icon: Icon(Icons.close_rounded, size: 15, color: textSecondary),
+                                    padding: EdgeInsets.zero,
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF8FAFC),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(color: borderColor),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(color: Color(0xFF059669), width: 1.3),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (!_isBrandOrderSurface) ...[
+                        ElevatedButton.icon(
+                          onPressed: _selectedKey == null ? null : _openAddProductsModal,
+                          icon: const Icon(Icons.add_rounded, size: 16),
+                          label: const Text('Add Products'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0F172A),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _items.isEmpty ? null : _pushOutOfStockToBottom,
+                          icon: const Icon(Icons.low_priority_rounded, size: 15),
+                          label: const Text('Push OOS to Bottom'),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: borderColor),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                      ],
+                      if (_selectedIds.isNotEmpty) ...[
+                        OutlinedButton.icon(
+                          onPressed: _bulkMoveSelectedToTop,
+                          icon: const Icon(Icons.vertical_align_top_rounded, size: 15),
+                          label: Text('Move ${_selectedIds.length} to Top'),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: borderColor),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                        if (!_isBrandOrderSurface)
+                          OutlinedButton.icon(
+                            onPressed: _bulkRemoveSelected,
+                            icon: const Icon(Icons.delete_outline_rounded, size: 15, color: Color(0xFFDC2626)),
+                            label: Text('Remove ${_selectedIds.length}', style: const TextStyle(color: Color(0xFFDC2626))),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Color(0xFFFCA5A5)),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                      ],
+                    ],
                   ),
-                ),
-                if (!_isBrandOrderSurface) ...[
-                  ElevatedButton.icon(
-                    onPressed: _selectedKey == null ? null : _openAddProductsModal,
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Add Products'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F172A),
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _items.isEmpty ? null : _pushOutOfStockToBottom,
-                    icon: const Icon(Icons.low_priority_rounded, size: 15),
-                    label: const Text('Push OOS to Bottom'),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _buildMiniStatPill('Visible: $visibleCount', const Color(0xFF059669), isDark),
+                      if (pinnedCount > 0) _buildMiniStatPill('Pinned: $pinnedCount', const Color(0xFFD97706), isDark),
+                      if (hiddenCount > 0) _buildMiniStatPill('Hidden: $hiddenCount', const Color(0xFFDC2626), isDark),
+                    ],
                   ),
                 ],
-                if (_selectedIds.isNotEmpty) ...[
-                  OutlinedButton.icon(
-                    onPressed: _bulkMoveSelectedToTop,
-                    icon: const Icon(Icons.vertical_align_top_rounded, size: 15),
-                    label: Text('Move ${_selectedIds.length} to Top'),
-                  ),
-                  if (!_isBrandOrderSurface)
-                    OutlinedButton.icon(
-                      onPressed: _bulkRemoveSelected,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 15, color: Color(0xFFDC2626)),
-                      label: Text('Remove ${_selectedIds.length}', style: const TextStyle(color: Color(0xFFDC2626))),
-                    ),
-                ],
-              ],
+              ),
             ),
           ),
 
@@ -1330,20 +1588,31 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                           return Container(
                             key: ValueKey('merch_${_selectedKey}_${item.productId}'),
                             margin: const EdgeInsets.only(bottom: 8),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                             decoration: BoxDecoration(
                               color: matchesQuery
-                                  ? const Color(0xFF059669).withValues(alpha: 0.1)
+                                  ? const Color(0xFF059669).withValues(alpha: 0.09)
                                   : (!item.visible
-                                      ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC))
+                                      ? (isDark ? const Color(0xFF1E293B).withValues(alpha: 0.6) : const Color(0xFFF8FAFC))
                                       : surfaceColor),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(11),
                               border: Border.all(
                                 color: matchesQuery
                                     ? const Color(0xFF059669)
-                                    : (item.pinned ? const Color(0xFFF59E0B) : borderColor),
+                                    : (item.pinned
+                                        ? const Color(0xFFF59E0B)
+                                        : borderColor),
                                 width: matchesQuery || item.pinned ? 1.4 : 1,
                               ),
+                              boxShadow: isDark
+                                  ? const []
+                                  : const [
+                                      BoxShadow(
+                                        color: Color(0x050F172A),
+                                        blurRadius: 6,
+                                        offset: Offset(0, 2),
+                                      ),
+                                    ],
                             ),
                             child: Row(
                               children: [
@@ -1358,14 +1627,18 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                                 else
                                   ReorderableDragStartListener(
                                     index: index,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                                      child: Icon(Icons.drag_indicator_rounded, color: textSecondary, size: 20),
+                                    child: MouseRegion(
+                                      cursor: SystemMouseCursors.grab,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                                        child: Icon(Icons.drag_indicator_rounded, color: textSecondary, size: 20),
+                                      ),
                                     ),
                                   ),
                                 Checkbox(
                                   value: isChecked,
                                   activeColor: const Color(0xFF059669),
+                                  visualDensity: VisualDensity.compact,
                                   onChanged: (v) => setState(() {
                                     if (v == true) {
                                       _selectedIds.add(item.productId);
@@ -1374,108 +1647,211 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                                     }
                                   }),
                                 ),
-                                InkWell(
-                                  onTap: item.pinned ? null : () => _openMoveToPositionDialog(index),
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    width: 38,
-                                    padding: const EdgeInsets.symmetric(vertical: 4),
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: item.pinned
-                                          ? const Color(0xFFFEF3C7)
-                                          : const Color(0xFF059669).withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      '#${index + 1}',
-                                      style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: item.pinned ? const Color(0xFFB45309) : const Color(0xFF059669),
+                                const SizedBox(width: 4),
+                                Tooltip(
+                                  message: item.pinned ? 'Pinned position' : 'Click to jump to position #',
+                                  child: InkWell(
+                                    onTap: item.pinned ? null : () => _openMoveToPositionDialog(index),
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Container(
+                                      constraints: const BoxConstraints(minWidth: 40),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: item.pinned
+                                            ? const Color(0xFFFEF3C7)
+                                            : (index < 3
+                                                ? const Color(0xFF059669).withValues(alpha: 0.14)
+                                                : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9))),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: item.pinned
+                                              ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
+                                              : (index < 3
+                                                  ? const Color(0xFF059669).withValues(alpha: 0.3)
+                                                  : borderColor),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '#${index + 1}',
+                                        style: GoogleFonts.jetBrainsMono(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: item.pinned
+                                              ? const Color(0xFFB45309)
+                                              : (index < 3 ? const Color(0xFF059669) : textPrimary),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                AppProductImage(imageUrl: item.imageUrl, width: 42, height: 42, borderRadius: 8),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 12),
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  padding: _isBrandOrderSurface ? const EdgeInsets.all(4) : EdgeInsets.zero,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: Border.all(color: borderColor),
+                                  ),
+                                  child: AppProductImage(
+                                    imageUrl: item.imageUrl,
+                                    width: _isBrandOrderSurface ? 36 : 44,
+                                    height: _isBrandOrderSurface ? 36 : 44,
+                                    borderRadius: 7,
+                                    fit: _isBrandOrderSurface ? BoxFit.contain : BoxFit.cover,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        item.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: item.visible ? textPrimary : textSecondary,
-                                          decoration: item.visible ? null : TextDecoration.lineThrough,
-                                        ),
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              item.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: item.visible ? textPrimary : textSecondary,
+                                                decoration: item.visible ? null : TextDecoration.lineThrough,
+                                              ),
+                                            ),
+                                          ),
+                                          if (item.pinned) ...[
+                                            const SizedBox(width: 8),
+                                            _buildMiniStatPill('PINNED', const Color(0xFFD97706), isDark),
+                                          ],
+                                          if (!item.visible) ...[
+                                            const SizedBox(width: 8),
+                                            _buildMiniStatPill('HIDDEN', const Color(0xFFDC2626), isDark),
+                                          ],
+                                        ],
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        _isBrandOrderSurface
-                                            ? '${item.sku} • ${item.stock} active product${item.stock == 1 ? '' : 's'}'
-                                            : '${item.sku} • ₹${item.price.toStringAsFixed(0)} • ${item.inStock ? 'Stock: ${item.stock}' : 'Out of Stock'}',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 11,
-                                          color: (_isBrandOrderSurface || item.inStock)
-                                              ? textSecondary
-                                              : const Color(0xFFDC2626),
-                                          fontWeight: (_isBrandOrderSurface || item.inStock)
-                                              ? FontWeight.w500
-                                              : FontWeight.w700,
-                                        ),
+                                      const SizedBox(height: 4),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          if (item.sku.trim().isNotEmpty)
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                                                borderRadius: BorderRadius.circular(5),
+                                              ),
+                                              child: Text(
+                                                item.sku,
+                                                style: GoogleFonts.jetBrainsMono(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: textSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                          if (_isBrandOrderSurface)
+                                            Text(
+                                              '${item.stock} active product${item.stock == 1 ? '' : 's'}',
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: item.stock > 0 ? const Color(0xFF059669) : textSecondary,
+                                              ),
+                                            )
+                                          else ...[
+                                            Text(
+                                              '₹${item.price.toStringAsFixed(0)}',
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: textPrimary,
+                                              ),
+                                            ),
+                                            Text(
+                                              '• ${item.inStock ? 'Stock: ${item.stock}' : 'Out of Stock'}',
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 11.5,
+                                                fontWeight: item.inStock ? FontWeight.w600 : FontWeight.w700,
+                                                color: item.inStock ? textSecondary : const Color(0xFFDC2626),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
                                     ],
                                   ),
                                 ),
-                                IconButton(
-                                  onPressed: () => _togglePin(index),
+                                const SizedBox(width: 8),
+                                _buildRowActionBtn(
+                                  icon: item.pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
                                   tooltip: item.pinned ? 'Unpin' : 'Pin to Top',
-                                  icon: Icon(
-                                    item.pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                                    size: 17,
-                                    color: item.pinned ? const Color(0xFFD97706) : textSecondary,
-                                  ),
+                                  color: item.pinned ? const Color(0xFFD97706) : textSecondary,
+                                  bgColor: item.pinned ? const Color(0xFFFEF3C7) : null,
+                                  borderColor: borderColor,
+                                  isDark: isDark,
+                                  onTap: () => _togglePin(index),
                                 ),
-                                IconButton(
-                                  onPressed: (item.pinned || index <= _pinnedCount) ? null : () => _moveItem(index, -1),
+                                const SizedBox(width: 4),
+                                _buildRowActionBtn(
+                                  icon: Icons.arrow_upward_rounded,
                                   tooltip: item.pinned ? 'Pinned — unpin to move' : 'Move Up',
-                                  icon: const Icon(Icons.arrow_upward_rounded, size: 17),
+                                  color: textSecondary,
+                                  borderColor: borderColor,
+                                  isDark: isDark,
+                                  onTap: (item.pinned || index <= _pinnedCount) ? null : () => _moveItem(index, -1),
                                 ),
-                                IconButton(
-                                  onPressed: (item.pinned || index == _items.length - 1) ? null : () => _moveItem(index, 1),
+                                const SizedBox(width: 4),
+                                _buildRowActionBtn(
+                                  icon: Icons.arrow_downward_rounded,
                                   tooltip: item.pinned ? 'Pinned — unpin to move' : 'Move Down',
-                                  icon: const Icon(Icons.arrow_downward_rounded, size: 17),
+                                  color: textSecondary,
+                                  borderColor: borderColor,
+                                  isDark: isDark,
+                                  onTap: (item.pinned || index == _items.length - 1) ? null : () => _moveItem(index, 1),
                                 ),
-                                IconButton(
-                                  onPressed: item.pinned ? null : () => _openMoveToPositionDialog(index),
+                                const SizedBox(width: 4),
+                                _buildRowActionBtn(
+                                  icon: Icons.tag_rounded,
                                   tooltip: item.pinned ? 'Pinned — unpin to move' : 'Move to Position #',
-                                  icon: const Icon(Icons.tag_rounded, size: 17),
+                                  color: textSecondary,
+                                  borderColor: borderColor,
+                                  isDark: isDark,
+                                  onTap: item.pinned ? null : () => _openMoveToPositionDialog(index),
                                 ),
-                                IconButton(
-                                  onPressed: () => _toggleItemVisibility(index),
+                                const SizedBox(width: 4),
+                                _buildRowActionBtn(
+                                  icon: item.visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                                   tooltip: item.visible ? 'Hide from this section' : 'Show in this section',
-                                  icon: Icon(
-                                    item.visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                                    size: 17,
-                                    color: item.visible ? textSecondary : const Color(0xFFDC2626),
-                                  ),
+                                  color: item.visible ? textSecondary : const Color(0xFFDC2626),
+                                  bgColor: item.visible ? null : const Color(0xFFFEE2E2),
+                                  borderColor: borderColor,
+                                  isDark: isDark,
+                                  onTap: () => _toggleItemVisibility(index),
                                 ),
                                 if (!_isBrandOrderSurface) ...[
-                                  IconButton(
-                                    onPressed: () => _openPlacementsInspector(item),
+                                  const SizedBox(width: 4),
+                                  _buildRowActionBtn(
+                                    icon: Icons.layers_outlined,
                                     tooltip: 'View all placements of this product',
-                                    icon: Icon(Icons.layers_outlined, size: 17, color: textSecondary),
+                                    color: textSecondary,
+                                    borderColor: borderColor,
+                                    isDark: isDark,
+                                    onTap: () => _openPlacementsInspector(item),
                                   ),
-                                  IconButton(
-                                    onPressed: () => _removeItem(index),
+                                  const SizedBox(width: 4),
+                                  _buildRowActionBtn(
+                                    icon: Icons.close_rounded,
                                     tooltip: 'Remove from this section',
-                                    icon: const Icon(Icons.close_rounded, size: 17, color: Color(0xFFDC2626)),
+                                    color: const Color(0xFFDC2626),
+                                    borderColor: borderColor,
+                                    isDark: isDark,
+                                    onTap: () => _removeItem(index),
                                   ),
                                 ],
                               ],
@@ -1485,6 +1861,59 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                       ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildMiniStatPill(String text, Color color, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.2 : 0.1),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRowActionBtn({
+    required IconData icon,
+    required String tooltip,
+    required Color color,
+    Color? bgColor,
+    required Color borderColor,
+    required bool isDark,
+    required VoidCallback? onTap,
+  }) {
+    final disabled = onTap == null;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: bgColor ?? (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: borderColor.withValues(alpha: disabled ? 0.4 : 0.9)),
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: disabled ? color.withValues(alpha: 0.3) : color,
+          ),
+        ),
       ),
     );
   }

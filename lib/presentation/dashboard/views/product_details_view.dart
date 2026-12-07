@@ -3491,6 +3491,8 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                             rate: rateVal,
                             mrp: mrpVal,
                             swg: swgVal,
+                            packSize: double.tryParse(_packSizeController.text.trim()) ?? 0.0,
+                            unit: _unitController.text.trim(),
                             packQuantity: packQtyVal,
                             courierCharges: _editIsMarketplace ? courierVal : 0.0,
                             commissionPercentage: commVal,

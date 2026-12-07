@@ -1413,6 +1413,8 @@ class _AddProductDialogState extends State<AddProductDialog> with SingleTickerPr
                 rate: rate,
                 mrp: mrp,
                 swg: swg,
+                packSize: double.tryParse(_variantPackSizeController.text.trim()) ?? 0.0,
+                unit: _selectedVariantUnit,
                 packQuantity: packQty,
                 courierCharges: _isMarketplace ? courier : 0.0,
                 commissionPercentage: double.tryParse(_variantCommissionController.text.trim()) ?? 0.0,

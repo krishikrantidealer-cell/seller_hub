@@ -204,6 +204,8 @@ class LivePriceCalculation extends StatelessWidget {
   final double rate;
   final double? mrp;
   final double? swg;
+  final double packSize;
+  final String unit;
   final int packQuantity;
   final double? courierCharges;
   final double gstPercentage;
@@ -218,6 +220,8 @@ class LivePriceCalculation extends StatelessWidget {
     required this.rate,
     required this.mrp,
     required this.swg,
+    this.packSize = 0.0,
+    this.unit = '',
     this.packQuantity = 1,
     this.courierCharges,
     this.gstPercentage = 0.0,
@@ -232,6 +236,18 @@ class LivePriceCalculation extends StatelessWidget {
   Widget build(BuildContext context) {
     final commissionAmt = commissionPercentage > 0 ? (rate * commissionPercentage / 100) : null;
     final margin = (swg != null && swg! > 0) ? (rate - swg!) : null;
+    final qty = packQuantity > 0 ? packQuantity : 1;
+    final cleanUnit = unit.trim();
+    String? perUnitLabel;
+    if (rate > 0 && packSize > 0 && cleanUnit.isNotEmpty) {
+      final totalUnits = packSize * qty;
+      final perUnit = rate / totalUnits;
+      final formatted = perUnit >= 10 ? perUnit.toStringAsFixed(1) : perUnit.toStringAsFixed(2);
+      perUnitLabel = '₹$formatted / 1 $cleanUnit';
+    } else if (rate > 0 && qty > 1) {
+      final perPack = rate / qty;
+      perUnitLabel = '₹${perPack.toStringAsFixed(2)} / pack';
+    }
 
     return Container(
       width: double.infinity,
@@ -264,6 +280,8 @@ class LivePriceCalculation extends StatelessWidget {
             runSpacing: 10,
             children: [
               _PriceMetric('Customer Pays', '₹${rate.toStringAsFixed(2)}', isDark, highlight: true),
+              if (perUnitLabel != null)
+                _PriceMetric('Per-Unit Price', perUnitLabel, isDark, valueColor: const Color(0xFF0284C7)),
               if (commissionAmt != null)
                 _PriceMetric(
                   'Commission (${commissionPercentage.toStringAsFixed(1)}%)',

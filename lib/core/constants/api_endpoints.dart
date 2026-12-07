@@ -119,6 +119,19 @@ class ApiEndpoints {
   static String adminSalesAgentStatus(String id) => '/api/v1/admin/sales-agents/$id/status';
   static String adminSalesAgentById(String id) => '/api/v1/admin/sales-agents/$id';
 
+  /// Marketing Attribution & Intelligence
+  static const String adminMarketingOverview = '/api/v1/admin/marketing/overview';
+  static const String adminMarketingChannels = '/api/v1/admin/marketing/channels';
+  static const String adminMarketingCampaigns = '/api/v1/admin/marketing/campaigns';
+  static const String adminMarketingLandingPages = '/api/v1/admin/marketing/landing-pages';
+  static String adminMarketingOrderAttribution(String orderId) =>
+      '/api/v1/admin/marketing/orders/$orderId/attribution';
+  static String adminMarketingLeadAttribution(String leadType, String leadId) =>
+      '/api/v1/admin/marketing/leads/$leadType/$leadId/attribution';
+  static const String adminMarketingExportCsv = '/api/v1/admin/marketing/export.csv';
+  static const String adminMarketingRules = '/api/v1/admin/marketing/rules';
+  static String adminMarketingRuleById(String id) => '/api/v1/admin/marketing/rules/$id';
+
   /// Locations (Indian States, Cities & PIN Code Lookup)
   static const String indiaStates = '/api/v1/locations/india/states';
   static String indiaCities(String state) =>

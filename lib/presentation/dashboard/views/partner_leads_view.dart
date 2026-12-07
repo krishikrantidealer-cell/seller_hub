@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/di/injection_container.dart';
+import '../../../core/models/attribution.dart';
 import '../../../core/models/partner_lead.dart';
+import '../../../data/services/marketing_api_service.dart';
 import '../../../data/services/partner_lead_api_service.dart';
+import '../../../logic/auth/auth_bloc.dart';
+import '../widgets/marketing_source_card.dart';
 
 class PartnerLeadsView extends StatefulWidget {
   const PartnerLeadsView({super.key});
@@ -400,6 +406,41 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
                                       ),
                                     ),
                                   ),
+                                  if (lead.attributionSummary != null)
+                                    InkWell(
+                                      onTap: () => _showAttributionDialog(lead),
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF7C3AED).withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: const Color(0xFF7C3AED).withValues(alpha: 0.3),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          lead.attributionSummary!.utmCampaign?.isNotEmpty == true
+                                              ? '${lead.attributionSummary!.channel} • ${lead.attributionSummary!.utmCampaign}'
+                                              : lead.attributionSummary!.channel,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: const Color(0xFF7C3AED),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    TextButton.icon(
+                                      onPressed: () => _showAttributionDialog(lead),
+                                      icon: const Icon(Icons.campaign_rounded, size: 14),
+                                      label: const Text('Source', style: TextStyle(fontSize: 11)),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                                        minimumSize: const Size(0, 24),
+                                      ),
+                                    ),
                                 ],
                               ),
                               const SizedBox(height: 3),
@@ -493,6 +534,55 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
             }).toList(),
           ),
       ],
+    );
+  }
+
+  Future<void> _showAttributionDialog(PartnerLead lead) async {
+    final isAdmin = context.read<AuthBloc>().state.session?.isAdmin ?? false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: FutureBuilder<FullAttributionDetail?>(
+              future: MarketingApiService(
+                apiClient: InjectionContainer.instance.apiClient,
+              ).getLeadAttribution('PARTNER_LEAD', lead.id),
+              builder: (context, snap) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Lead Attribution • ${lead.companyName}',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  MarketingSourceCard(
+                    detail: snap.data,
+                    isLoading: snap.connectionState == ConnectionState.waiting,
+                    isAdmin: isAdmin,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

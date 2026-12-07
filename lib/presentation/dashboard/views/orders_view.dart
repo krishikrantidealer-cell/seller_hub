@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:seller_hub/core/di/injection_container.dart';
 import 'package:seller_hub/core/models/order.dart';
+import 'package:seller_hub/data/services/marketing_api_service.dart';
 import 'package:seller_hub/presentation/dashboard/widgets/pagination_footer.dart';
 
 class OrdersView extends StatefulWidget {
@@ -40,6 +42,9 @@ class _OrdersViewState extends State<OrdersView> {
   // ignore: prefer_final_fields
   String _selectedPaymentStatus = 'All Payments';
   String _selectedSource = 'All Sources';
+  String _selectedChannel = 'All Channels';
+  String _selectedCampaign = 'All Campaigns';
+  bool _isExportingCsv = false;
   DateTime? _fromDate;
   DateTime? _toDate;
 
@@ -207,11 +212,15 @@ class _OrdersViewState extends State<OrdersView> {
       final matchesStatus = _selectedStatus == 'All Statuses' || o.orderStatus.toLowerCase() == _selectedStatus.toLowerCase();
       final matchesPayment = _selectedPaymentStatus == 'All Payments' || o.paymentStatus.toLowerCase() == _selectedPaymentStatus.toLowerCase();
       final matchesSource = _selectedSource == 'All Sources' || o.sourceLabel == _selectedSource;
+      final orderChannel = o.attributionSummary?.channel ?? 'Direct';
+      final matchesChannel = _selectedChannel == 'All Channels' || orderChannel == _selectedChannel;
+      final orderCampaign = o.attributionSummary?.utmCampaign ?? '';
+      final matchesCampaign = _selectedCampaign == 'All Campaigns' || orderCampaign == _selectedCampaign;
       final orderDay = DateTime(o.orderDate.year, o.orderDate.month, o.orderDate.day);
       final matchesFrom = _fromDate == null || !orderDay.isBefore(DateTime(_fromDate!.year, _fromDate!.month, _fromDate!.day));
       final matchesTo = _toDate == null || !orderDay.isAfter(DateTime(_toDate!.year, _toDate!.month, _toDate!.day));
 
-      return matchesSearch && matchesSeller && matchesStatus && matchesPayment && matchesSource && matchesFrom && matchesTo;
+      return matchesSearch && matchesSeller && matchesStatus && matchesPayment && matchesSource && matchesChannel && matchesCampaign && matchesFrom && matchesTo;
     }).toList();
 
     // Pagination calculations
@@ -417,6 +426,93 @@ class _OrdersViewState extends State<OrdersView> {
               ),
             ),
             const SizedBox(width: 8),
+            // Marketing Channel Filter
+            Builder(
+              builder: (context) {
+                final channels = <String>{'All Channels'};
+                for (final o in widget.orders) {
+                  if (o.attributionSummary != null && o.attributionSummary!.channel.isNotEmpty) {
+                    channels.add(o.attributionSummary!.channel);
+                  }
+                }
+                final currentChannel = channels.contains(_selectedChannel) ? _selectedChannel : 'All Channels';
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: surfaceColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: currentChannel,
+                      isDense: true,
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      ),
+                      dropdownColor: surfaceColor,
+                      items: channels.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedChannel = val;
+                            _currentPage = 1;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 8),
+            // Campaign Filter
+            Builder(
+              builder: (context) {
+                final campaigns = <String>{'All Campaigns'};
+                for (final o in widget.orders) {
+                  final camp = o.attributionSummary?.utmCampaign;
+                  if (camp != null && camp.trim().isNotEmpty) {
+                    campaigns.add(camp.trim());
+                  }
+                }
+                final currentCampaign = campaigns.contains(_selectedCampaign) ? _selectedCampaign : 'All Campaigns';
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: surfaceColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: currentCampaign,
+                      isDense: true,
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : const Color(0xFF0F172A),
+                      ),
+                      dropdownColor: surfaceColor,
+                      items: campaigns.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedCampaign = val;
+                            _currentPage = 1;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 8),
             _buildUnifiedDateFilter(isDark, surfaceColor, borderColor),
           ],
         ),
@@ -575,6 +671,57 @@ class _OrdersViewState extends State<OrdersView> {
                       ),
                     ),
                     const Spacer(),
+                    OutlinedButton.icon(
+                      onPressed: _isExportingCsv
+                          ? null
+                          : () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              setState(() => _isExportingCsv = true);
+                              try {
+                                final now = DateTime.now();
+                                final fromDt = _fromDate ?? now.subtract(const Duration(days: 30));
+                                final toDt = _toDate ?? now;
+                                String fmt(DateTime d) =>
+                                    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+                                await MarketingApiService(
+                                  apiClient: InjectionContainer.instance.apiClient,
+                                ).downloadAttributionCsv(
+                                  from: fmt(fromDt),
+                                  to: fmt(toDt),
+                                  channel: _selectedChannel == 'All Channels' ? null : _selectedChannel,
+                                  campaign: _selectedCampaign == 'All Campaigns' ? null : _selectedCampaign,
+                                );
+                              } catch (e) {
+                                if (mounted) {
+                                  messenger.showSnackBar(
+                                    SnackBar(content: Text('CSV export failed: $e')),
+                                  );
+                                }
+                              } finally {
+                                if (mounted) setState(() => _isExportingCsv = false);
+                              }
+                            },
+                      icon: _isExportingCsv
+                          ? const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.download_rounded, size: 14),
+                      label: Text(
+                        _isExportingCsv ? 'Exporting...' : 'Export Attribution CSV',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        minimumSize: const Size(0, 30),
+                        side: BorderSide(color: borderColor),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                      ),
+                    ),
                     if (paginatedOrders.any((o) => o.items.length > 1)) ...[
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
@@ -931,6 +1078,36 @@ class _OrdersViewState extends State<OrdersView> {
                             runSpacing: 4,
                             children: [
                               _buildSourceBadge(o, isDark),
+                              if (o.attributionSummary != null)
+                                Tooltip(
+                                  message: [
+                                    'Channel: ${o.attributionSummary!.channel}',
+                                    if (o.attributionSummary!.utmCampaign != null)
+                                      'Campaign: ${o.attributionSummary!.utmCampaign}',
+                                    if (o.attributionSummary!.firstTouchChannel != null)
+                                      'First Touch: ${o.attributionSummary!.firstTouchChannel}',
+                                  ].join(' • '),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF7C3AED).withValues(alpha: isDark ? 0.18 : 0.1),
+                                      borderRadius: BorderRadius.circular(5),
+                                      border: Border.all(
+                                        color: const Color(0xFF7C3AED).withValues(alpha: 0.3),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      o.attributionSummary!.utmCampaign?.isNotEmpty == true
+                                          ? '${o.attributionSummary!.channel} • ${o.attributionSummary!.utmCampaign}'
+                                          : o.attributionSummary!.channel,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: const Color(0xFF7C3AED),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               if (isLinkedBatch) ...() {
                                 final pos = batch.indexWhere(
                                         (x) => x.orderNumber == o.orderNumber) +

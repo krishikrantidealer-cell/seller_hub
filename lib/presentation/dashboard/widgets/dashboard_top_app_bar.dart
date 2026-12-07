@@ -75,6 +75,18 @@ class DashboardTopAppBar extends StatelessWidget {
         title = 'Customers & Buyer Directory';
         subtitle = 'Registered farmers, buyer accounts, delivery addresses & verification';
       }
+    } else if (selectedNavIndex == 8) {
+      title = 'Partner Leads';
+      subtitle = 'Dealer & distributor enquiries with first/last-touch marketing attribution';
+    } else if (selectedNavIndex == 9) {
+      title = 'Bulk Enquiries';
+      subtitle = 'High-volume product enquiries with campaign & channel source tracking';
+    } else if (selectedNavIndex == 10) {
+      title = 'Marketing Intelligence';
+      subtitle = 'First-party attribution, 13-channel ROI, campaigns, landing pages & CSV export';
+    } else if (selectedNavIndex == 7) {
+      title = 'Access Control & Staff RBAC';
+      subtitle = 'Create Sales & Marketing logins and manage granular module permissions';
     } else {
       if (viewingOrder != null) {
         title = 'Order ${viewingOrder!.orderNumber} • ${viewingOrder!.company}';

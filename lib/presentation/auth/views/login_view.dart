@@ -42,7 +42,7 @@ class _LoginViewState extends State<LoginView> with TickerProviderStateMixin {
 
   bool _obscurePassword = true;
   bool _isCapsLockOn = false;
-  bool _isSalesAgentLogin = false;
+  String _selectedRole = 'ROLE_ADMIN'; // 'ROLE_ADMIN' | 'ROLE_SALES_AGENT' | 'ROLE_MARKETING'
   String? _clientIdentifierError;
   String? _clientPasswordError;
   Offset _rippleOrigin = const Offset(1200, 40);
@@ -194,7 +194,7 @@ class _LoginViewState extends State<LoginView> with TickerProviderStateMixin {
       LoginSubmitted(
         identifier: identifier,
         password: password,
-        expectedRole: _isSalesAgentLogin ? 'ROLE_SALES_AGENT' : 'ROLE_ADMIN',
+        expectedRole: _selectedRole,
       ),
     );
   }
@@ -512,7 +512,11 @@ class _LoginViewState extends State<LoginView> with TickerProviderStateMixin {
                                                 const Icon(Icons.verified_user_rounded, size: 14, color: Color(0xFF059669)),
                                                 const SizedBox(width: 6),
                                                 Text(
-                                                  _isSalesAgentLogin ? 'SALES AGENT ACCESS' : 'ADMIN SECURE ACCESS',
+                                                  _selectedRole == 'ROLE_MARKETING'
+                                                      ? 'MARKETING INTELLIGENCE ACCESS'
+                                                      : (_selectedRole == 'ROLE_SALES_AGENT'
+                                                          ? 'SALES AGENT ACCESS'
+                                                          : 'ADMIN SECURE ACCESS'),
                                                   style: GoogleFonts.plusJakartaSans(
                                                     fontSize: 10.5,
                                                     fontWeight: FontWeight.w800,
@@ -526,7 +530,7 @@ class _LoginViewState extends State<LoginView> with TickerProviderStateMixin {
                                         ),
                                         const SizedBox(height: 16),
 
-                                        // Portal Mode Switcher: Admin vs Sales Agent
+                                        // Portal Mode Switcher: Admin vs Sales Agent vs Marketing
                                         Container(
                                           padding: const EdgeInsets.all(4),
                                           decoration: BoxDecoration(
@@ -538,109 +542,70 @@ class _LoginViewState extends State<LoginView> with TickerProviderStateMixin {
                                           ),
                                           child: Row(
                                             children: [
-                                              Expanded(
-                                                child: InkWell(
-                                                  borderRadius: BorderRadius.circular(8),
-                                                  onTap: () => setState(() => _isSalesAgentLogin = false),
-                                                  child: AnimatedContainer(
-                                                    duration: const Duration(milliseconds: 160),
-                                                    padding: const EdgeInsets.symmetric(vertical: 9),
-                                                    decoration: BoxDecoration(
-                                                      color: !_isSalesAgentLogin
-                                                          ? (isDark ? const Color(0xFF0F172A) : Colors.white)
-                                                          : Colors.transparent,
-                                                      borderRadius: BorderRadius.circular(8),
-                                                      boxShadow: !_isSalesAgentLogin
-                                                          ? [
-                                                              BoxShadow(
-                                                                color: Colors.black.withValues(alpha: 0.06),
-                                                                blurRadius: 4,
-                                                                offset: const Offset(0, 1),
-                                                              ),
-                                                            ]
-                                                          : null,
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisAlignment: MainAxisAlignment.center,
-                                                      children: [
-                                                        Icon(
-                                                          Icons.admin_panel_settings_outlined,
-                                                          size: 15,
-                                                          color: !_isSalesAgentLogin
-                                                              ? const Color(0xFF059669)
-                                                              : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                                                        ),
-                                                        const SizedBox(width: 6),
-                                                        Text(
-                                                          'Admin Login',
-                                                          style: GoogleFonts.plusJakartaSans(
-                                                            fontSize: 12.5,
-                                                            fontWeight: !_isSalesAgentLogin ? FontWeight.w800 : FontWeight.w600,
-                                                            color: !_isSalesAgentLogin
-                                                                ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                                              for (final tab in const [
+                                                ('ROLE_ADMIN', 'Admin', Icons.admin_panel_settings_outlined),
+                                                ('ROLE_SALES_AGENT', 'Sales', Icons.support_agent_rounded),
+                                                ('ROLE_MARKETING', 'Marketing', Icons.campaign_outlined),
+                                              ])
+                                                Expanded(
+                                                  child: InkWell(
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    onTap: () => setState(() => _selectedRole = tab.$1),
+                                                    child: AnimatedContainer(
+                                                      duration: const Duration(milliseconds: 160),
+                                                      padding: const EdgeInsets.symmetric(vertical: 9),
+                                                      decoration: BoxDecoration(
+                                                        color: _selectedRole == tab.$1
+                                                            ? (isDark ? const Color(0xFF0F172A) : Colors.white)
+                                                            : Colors.transparent,
+                                                        borderRadius: BorderRadius.circular(8),
+                                                        boxShadow: _selectedRole == tab.$1
+                                                            ? [
+                                                                BoxShadow(
+                                                                  color: Colors.black.withValues(alpha: 0.06),
+                                                                  blurRadius: 4,
+                                                                  offset: const Offset(0, 1),
+                                                                ),
+                                                              ]
+                                                            : null,
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisAlignment: MainAxisAlignment.center,
+                                                        children: [
+                                                          Icon(
+                                                            tab.$3,
+                                                            size: 15,
+                                                            color: _selectedRole == tab.$1
+                                                                ? const Color(0xFF059669)
                                                                 : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
                                                           ),
-                                                        ),
-                                                      ],
+                                                          const SizedBox(width: 5),
+                                                          Text(
+                                                            tab.$2,
+                                                            style: GoogleFonts.plusJakartaSans(
+                                                              fontSize: 12,
+                                                              fontWeight: _selectedRole == tab.$1 ? FontWeight.w800 : FontWeight.w600,
+                                                              color: _selectedRole == tab.$1
+                                                                  ? (isDark ? Colors.white : const Color(0xFF0F172A))
+                                                                  : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
-                                              ),
-                                              Expanded(
-                                                child: InkWell(
-                                                  borderRadius: BorderRadius.circular(8),
-                                                  onTap: () => setState(() => _isSalesAgentLogin = true),
-                                                  child: AnimatedContainer(
-                                                    duration: const Duration(milliseconds: 160),
-                                                    padding: const EdgeInsets.symmetric(vertical: 9),
-                                                    decoration: BoxDecoration(
-                                                      color: _isSalesAgentLogin
-                                                          ? (isDark ? const Color(0xFF0F172A) : Colors.white)
-                                                          : Colors.transparent,
-                                                      borderRadius: BorderRadius.circular(8),
-                                                      boxShadow: _isSalesAgentLogin
-                                                          ? [
-                                                              BoxShadow(
-                                                                color: Colors.black.withValues(alpha: 0.06),
-                                                                blurRadius: 4,
-                                                                offset: const Offset(0, 1),
-                                                              ),
-                                                            ]
-                                                          : null,
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisAlignment: MainAxisAlignment.center,
-                                                      children: [
-                                                        Icon(
-                                                          Icons.support_agent_rounded,
-                                                          size: 15,
-                                                          color: _isSalesAgentLogin
-                                                              ? const Color(0xFF059669)
-                                                              : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                                                        ),
-                                                        const SizedBox(width: 6),
-                                                        Text(
-                                                          'Sales Agent',
-                                                          style: GoogleFonts.plusJakartaSans(
-                                                            fontSize: 12.5,
-                                                            fontWeight: _isSalesAgentLogin ? FontWeight.w800 : FontWeight.w600,
-                                                            color: _isSalesAgentLogin
-                                                                ? (isDark ? Colors.white : const Color(0xFF0F172A))
-                                                                : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
                                             ],
                                           ),
                                         ),
                                         const SizedBox(height: 16),
 
                                         Text(
-                                          _isSalesAgentLogin ? 'Sales Agent Sign In' : 'Admin Sign In',
+                                          _selectedRole == 'ROLE_MARKETING'
+                                              ? 'Marketing Sign In'
+                                              : (_selectedRole == 'ROLE_SALES_AGENT'
+                                                  ? 'Sales Agent Sign In'
+                                                  : 'Admin Sign In'),
                                           style: GoogleFonts.plusJakartaSans(
                                             fontSize: 25,
                                             fontWeight: FontWeight.w800,
@@ -650,9 +615,11 @@ class _LoginViewState extends State<LoginView> with TickerProviderStateMixin {
                                         ),
                                         const SizedBox(height: 6),
                                         Text(
-                                          _isSalesAgentLogin
-                                              ? 'Enter your sales agent email & password to access your assigned workspace.'
-                                              : 'Enter your admin credentials to access the Admin Management Console.',
+                                          _selectedRole == 'ROLE_MARKETING'
+                                              ? 'Enter your marketing email & password to access attribution & campaign intelligence.'
+                                              : (_selectedRole == 'ROLE_SALES_AGENT'
+                                                  ? 'Enter your sales agent email & password to access your assigned workspace.'
+                                                  : 'Enter your admin credentials to access the Admin Management Console.'),
                                           style: GoogleFonts.plusJakartaSans(
                                             fontSize: 13,
                                             height: 1.45,
@@ -845,7 +812,11 @@ class _LoginViewState extends State<LoginView> with TickerProviderStateMixin {
 
               // Email/Username
               Text(
-                _isSalesAgentLogin ? 'Sales Agent Email' : 'Admin Email / Username',
+                _selectedRole == 'ROLE_MARKETING'
+                    ? 'Marketing Email'
+                    : (_selectedRole == 'ROLE_SALES_AGENT'
+                        ? 'Sales Agent Email'
+                        : 'Admin Email / Username'),
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -869,7 +840,11 @@ class _LoginViewState extends State<LoginView> with TickerProviderStateMixin {
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                 ),
                 decoration: InputDecoration(
-                  hintText: _isSalesAgentLogin ? 'Enter your sales agent email' : 'Enter your admin email',
+                  hintText: _selectedRole == 'ROLE_MARKETING'
+                      ? 'Enter your marketing email'
+                      : (_selectedRole == 'ROLE_SALES_AGENT'
+                          ? 'Enter your sales agent email'
+                          : 'Enter your admin email'),
                   errorText: identifierError,
                   errorMaxLines: 2,
                   errorStyle: GoogleFonts.plusJakartaSans(

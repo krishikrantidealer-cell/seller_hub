@@ -1,3 +1,5 @@
+import 'attribution.dart';
+
 class BulkEnquiry {
   final String id;
   final String productName;
@@ -8,6 +10,7 @@ class BulkEnquiry {
   final String status;
   final String notes;
   final DateTime? createdAt;
+  final AttributionSummaryData? attributionSummary;
 
   const BulkEnquiry({
     required this.id,
@@ -19,6 +22,7 @@ class BulkEnquiry {
     required this.status,
     required this.notes,
     this.createdAt,
+    this.attributionSummary,
   });
 
   factory BulkEnquiry.fromJson(Map<String, dynamic> json) {
@@ -33,6 +37,11 @@ class BulkEnquiry {
       notes: json['notes']?.toString() ?? '',
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'].toString())?.toLocal()
+          : null,
+      attributionSummary: json['attributionSummary'] is Map
+          ? AttributionSummaryData.fromJson(
+              Map<String, dynamic>.from(json['attributionSummary'] as Map),
+            )
           : null,
     );
   }

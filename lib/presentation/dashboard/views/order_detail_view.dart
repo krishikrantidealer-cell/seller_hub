@@ -1,11 +1,16 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:seller_hub/core/constants/api_endpoints.dart';
 import 'package:seller_hub/core/di/injection_container.dart';
+import 'package:seller_hub/core/models/attribution.dart';
 import 'package:seller_hub/core/models/order.dart';
 import 'package:seller_hub/core/utils/file_download_helper.dart';
+import 'package:seller_hub/data/services/marketing_api_service.dart';
+import 'package:seller_hub/logic/auth/auth_bloc.dart';
+import 'package:seller_hub/presentation/dashboard/widgets/marketing_source_card.dart';
 
 class OrderDetailView extends StatefulWidget {
   final MarketplaceOrder order;
@@ -26,6 +31,8 @@ class OrderDetailView extends StatefulWidget {
 class _OrderDetailViewState extends State<OrderDetailView> {
   bool _isBusy = false;
   bool _isRefreshing = false;
+  bool _isLoadingAttribution = true;
+  FullAttributionDetail? _attributionDetail;
 
   MarketplaceOrder get order => widget.order;
   VoidCallback get onBack => widget.onBack;
@@ -36,7 +43,28 @@ class _OrderDetailViewState extends State<OrderDetailView> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshOrderFromBackend();
+      _loadAttribution();
     });
+  }
+
+  Future<void> _loadAttribution() async {
+    if (order.id.trim().isEmpty) {
+      if (mounted) setState(() => _isLoadingAttribution = false);
+      return;
+    }
+    try {
+      final detail = await MarketingApiService(
+        apiClient: InjectionContainer.instance.apiClient,
+      ).getOrderAttribution(order.id);
+      if (mounted) {
+        setState(() {
+          _attributionDetail = detail;
+          _isLoadingAttribution = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingAttribution = false);
+    }
   }
 
   Future<void> _refreshOrderFromBackend() async {
@@ -650,6 +678,20 @@ class _OrderDetailViewState extends State<OrderDetailView> {
               ),
             ),
           ],
+        ),
+
+        const SizedBox(height: 18),
+
+        // Marketing Attribution Card
+        Builder(
+          builder: (context) {
+            final isAdmin = context.read<AuthBloc>().state.session?.isAdmin ?? false;
+            return MarketingSourceCard(
+              detail: _attributionDetail,
+              isLoading: _isLoadingAttribution,
+              isAdmin: isAdmin,
+            );
+          },
         ),
 
         const SizedBox(height: 18),

@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/di/injection_container.dart';
+import '../../../core/models/attribution.dart';
 import '../../../core/models/bulk_enquiry.dart';
 import '../../../data/services/bulk_enquiry_api_service.dart';
+import '../../../data/services/marketing_api_service.dart';
+import '../../../logic/auth/auth_bloc.dart';
+import '../widgets/marketing_source_card.dart';
 
 class BulkEnquiriesView extends StatefulWidget {
   const BulkEnquiriesView({super.key});
@@ -396,6 +402,41 @@ class _BulkEnquiriesViewState extends State<BulkEnquiriesView> {
                                       ),
                                     ),
                                   ),
+                                  if (item.attributionSummary != null)
+                                    InkWell(
+                                      onTap: () => _showAttributionDialog(item),
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF7C3AED).withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: const Color(0xFF7C3AED).withValues(alpha: 0.3),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          item.attributionSummary!.utmCampaign?.isNotEmpty == true
+                                              ? '${item.attributionSummary!.channel} • ${item.attributionSummary!.utmCampaign}'
+                                              : item.attributionSummary!.channel,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: const Color(0xFF7C3AED),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    TextButton.icon(
+                                      onPressed: () => _showAttributionDialog(item),
+                                      icon: const Icon(Icons.campaign_rounded, size: 14),
+                                      label: const Text('Source', style: TextStyle(fontSize: 11)),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                                        minimumSize: const Size(0, 24),
+                                      ),
+                                    ),
                                 ],
                               ),
                               const SizedBox(height: 4),
@@ -478,6 +519,55 @@ class _BulkEnquiriesViewState extends State<BulkEnquiriesView> {
             }).toList(),
           ),
       ],
+    );
+  }
+
+  Future<void> _showAttributionDialog(BulkEnquiry item) async {
+    final isAdmin = context.read<AuthBloc>().state.session?.isAdmin ?? false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: FutureBuilder<FullAttributionDetail?>(
+              future: MarketingApiService(
+                apiClient: InjectionContainer.instance.apiClient,
+              ).getLeadAttribution('BULK_ENQUIRY', item.id),
+              builder: (context, snap) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Enquiry Attribution • ${item.productName}',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  MarketingSourceCard(
+                    detail: snap.data,
+                    isLoading: snap.connectionState == ConnectionState.waiting,
+                    isAdmin: isAdmin,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

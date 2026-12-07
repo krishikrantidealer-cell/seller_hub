@@ -1,0 +1,864 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:seller_hub/core/di/injection_container.dart';
+import 'package:seller_hub/data/services/marketing_api_service.dart';
+import 'package:seller_hub/logic/auth/auth_bloc.dart';
+
+class MarketingWorkspaceView extends StatefulWidget {
+  const MarketingWorkspaceView({super.key});
+
+  @override
+  State<MarketingWorkspaceView> createState() => _MarketingWorkspaceViewState();
+}
+
+class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  late final MarketingApiService _api;
+
+  String _datePreset = '30d';
+  late DateTime _fromDate;
+  late DateTime _toDate;
+
+  bool _isLoading = true;
+  String? _error;
+
+  Map<String, dynamic> _overview = const {};
+  List<Map<String, dynamic>> _channels = const [];
+  List<Map<String, dynamic>> _campaigns = const [];
+  List<Map<String, dynamic>> _landingPages = const [];
+  List<Map<String, dynamic>> _rules = const [];
+
+  String? _campaignChannelFilter;
+  String _campaignQuery = '';
+  final TextEditingController _campaignSearchCtrl = TextEditingController();
+  bool _isExporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 5, vsync: this);
+    _api = MarketingApiService(apiClient: InjectionContainer.instance.apiClient);
+    _applyPreset('30d', reload: false);
+    _loadAll();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _campaignSearchCtrl.dispose();
+    super.dispose();
+  }
+
+  String _fmtDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  void _applyPreset(String preset, {bool reload = true}) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime from = today.subtract(const Duration(days: 29));
+    DateTime to = today;
+
+    switch (preset) {
+      case 'today':
+        from = today;
+        to = today;
+        break;
+      case 'yesterday':
+        from = today.subtract(const Duration(days: 1));
+        to = today.subtract(const Duration(days: 1));
+        break;
+      case '7d':
+        from = today.subtract(const Duration(days: 6));
+        to = today;
+        break;
+      case '30d':
+        from = today.subtract(const Duration(days: 29));
+        to = today;
+        break;
+      case 'this_month':
+        from = DateTime(today.year, today.month, 1);
+        to = today;
+        break;
+      case 'last_month':
+        final firstThisMonth = DateTime(today.year, today.month, 1);
+        to = firstThisMonth.subtract(const Duration(days: 1));
+        from = DateTime(to.year, to.month, 1);
+        break;
+    }
+
+    setState(() {
+      _datePreset = preset;
+      _fromDate = from;
+      _toDate = to;
+    });
+    if (reload) _loadAll();
+  }
+
+  Future<void> _pickCustomRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2024, 1, 1),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+      initialDateRange: DateTimeRange(start: _fromDate, end: _toDate),
+    );
+    if (picked != null) {
+      setState(() {
+        _datePreset = 'custom';
+        _fromDate = picked.start;
+        _toDate = picked.end;
+      });
+      _loadAll();
+    }
+  }
+
+  Future<void> _loadAll() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    final from = _fmtDate(_fromDate);
+    final to = _fmtDate(_toDate);
+
+    try {
+      final results = await Future.wait([
+        _api.getOverview(from: from, to: to),
+        _api.getChannels(from: from, to: to),
+        _api.getCampaigns(
+          from: from,
+          to: to,
+          channel: _campaignChannelFilter,
+          query: _campaignQuery,
+        ),
+        _api.getLandingPages(from: from, to: to),
+        _api.getRules(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _overview = results[0] as Map<String, dynamic>;
+        _channels = results[1] as List<Map<String, dynamic>>;
+        _campaigns = results[2] as List<Map<String, dynamic>>;
+        _landingPages = results[3] as List<Map<String, dynamic>>;
+        _rules = results[4] as List<Map<String, dynamic>>;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _reloadCampaigns() async {
+    try {
+      final rows = await _api.getCampaigns(
+        from: _fmtDate(_fromDate),
+        to: _fmtDate(_toDate),
+        channel: _campaignChannelFilter,
+        query: _campaignQuery,
+      );
+      if (mounted) setState(() => _campaigns = rows);
+    } catch (_) {}
+  }
+
+  double _num(dynamic v) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0.0;
+  int _int(dynamic v) => v is num ? v.toInt() : int.tryParse(v?.toString() ?? '') ?? 0;
+
+  String _fmtCurrency(dynamic v) {
+    final val = _num(v);
+    return val % 1 == 0 ? '₹${val.toStringAsFixed(0)}' : '₹${val.toStringAsFixed(2)}';
+  }
+
+  String _fmtPct(dynamic v) => '${_num(v).toStringAsFixed(1)}%';
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF161E2E) : Colors.white;
+    final border = isDark ? const Color(0xFF1F2937) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textMuted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    final session = context.watch<AuthBloc>().state.session;
+    final canExport = (session?.isAdmin ?? false) || (session?.hasPermission('MARKETING_EXPORT') ?? false);
+    final canManageRules = (session?.isAdmin ?? false) || (session?.hasPermission('MARKETING_RULES_MANAGE') ?? false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Top Header & Date Range Presets
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: border),
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Marketing Attribution & Intelligence',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'First-party attribution truth (${_fmtDate(_fromDate)} to ${_fmtDate(_toDate)} IST)',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final entry in const [
+                    ('today', 'Today'),
+                    ('yesterday', 'Yesterday'),
+                    ('7d', '7D'),
+                    ('30d', '30D'),
+                    ('this_month', 'This Month'),
+                    ('last_month', 'Last Month'),
+                  ])
+                    ChoiceChip(
+                      label: Text(entry.$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      selected: _datePreset == entry.$1,
+                      onSelected: (_) => _applyPreset(entry.$1),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: _pickCustomRange,
+                    icon: const Icon(Icons.date_range_rounded, size: 15),
+                    label: Text(
+                      _datePreset == 'custom'
+                          ? '${_fmtDate(_fromDate)} → ${_fmtDate(_toDate)}'
+                          : 'Custom',
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Refresh Data',
+                    onPressed: _loadAll,
+                    icon: const Icon(Icons.refresh_rounded, size: 19),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Sub-navigation Tabs
+        Container(
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: TabBar(
+            controller: _tabController,
+            isScrollable: true,
+            labelColor: const Color(0xFF059669),
+            unselectedLabelColor: textMuted,
+            indicatorColor: const Color(0xFF059669),
+            labelStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w800),
+            tabs: const [
+              Tab(icon: Icon(Icons.analytics_outlined, size: 16), text: 'Overview'),
+              Tab(icon: Icon(Icons.hub_outlined, size: 16), text: 'Channels'),
+              Tab(icon: Icon(Icons.campaign_outlined, size: 16), text: 'Campaigns'),
+              Tab(icon: Icon(Icons.web_outlined, size: 16), text: 'Landing Pages'),
+              Tab(icon: Icon(Icons.tune_rounded, size: 16), text: 'Reports & Rules'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        if (_error != null)
+          Container(
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFDC2626).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(_error!, style: const TextStyle(color: Color(0xFFDC2626))),
+          ),
+
+        if (_isLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 60),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else
+          SizedBox(
+            height: 680,
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildOverviewTab(surface, border, textPrimary, textMuted),
+                _buildChannelsTab(surface, border, textPrimary, textMuted),
+                _buildCampaignsTab(surface, border, textPrimary, textMuted),
+                _buildLandingPagesTab(surface, border, textPrimary, textMuted),
+                _buildReportsAndRulesTab(
+                  surface,
+                  border,
+                  textPrimary,
+                  textMuted,
+                  canExport: canExport,
+                  canManageRules: canManageRules,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildOverviewTab(Color surface, Color border, Color textPrimary, Color textMuted) {
+    final current = _overview['current'] is Map
+        ? Map<String, dynamic>.from(_overview['current'] as Map)
+        : _overview;
+    final previous = _overview['previous'] is Map
+        ? Map<String, dynamic>.from(_overview['previous'] as Map)
+        : const <String, dynamic>{};
+
+    Widget kpiCard(String label, String value, String? prevValue, Color accent) {
+      return Container(
+        width: 195,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: textMuted)),
+            const SizedBox(height: 6),
+            Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: accent)),
+            if (prevValue != null) ...[
+              const SizedBox(height: 4),
+              Text('Prev period: $prevValue', style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: textMuted)),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              kpiCard('Attributed Revenue', _fmtCurrency(current['revenue']), previous.isNotEmpty ? _fmtCurrency(previous['revenue']) : null, const Color(0xFF059669)),
+              kpiCard('Total Orders', '${_int(current['orders'])}', previous.isNotEmpty ? '${_int(previous['orders'])}' : null, const Color(0xFF2563EB)),
+              kpiCard('Paid Orders', '${_int(current['paidOrders'])}', previous.isNotEmpty ? '${_int(previous['paidOrders'])}' : null, const Color(0xFF059669)),
+              kpiCard('Delivered Orders', '${_int(current['deliveredOrders'])}', previous.isNotEmpty ? '${_int(previous['deliveredOrders'])}' : null, const Color(0xFF0D9488)),
+              kpiCard('Cancelled Orders', '${_int(current['cancelledOrders'])}', previous.isNotEmpty ? '${_int(previous['cancelledOrders'])}' : null, const Color(0xFFDC2626)),
+              kpiCard('RTO Orders', '${_int(current['rtoOrders'])}', previous.isNotEmpty ? '${_int(previous['rtoOrders'])}' : null, const Color(0xFFEA580C)),
+              kpiCard('Total Enquiries / Leads', '${_int(current['leads'])}', previous.isNotEmpty ? '${_int(previous['leads'])}' : null, const Color(0xFF7C3AED)),
+              kpiCard('Visitors (Tracked)', '${_int(current['visitors'])}', previous.isNotEmpty ? '${_int(previous['visitors'])}' : null, textPrimary),
+              kpiCard('Average Order Value', _fmtCurrency(current['aov']), previous.isNotEmpty ? _fmtCurrency(previous['aov']) : null, const Color(0xFF0284C7)),
+              kpiCard('Order Conversion Rate', _fmtPct(current['conversionRate']), previous.isNotEmpty ? _fmtPct(previous['conversionRate']) : null, const Color(0xFF059669)),
+              kpiCard('Lead-to-Order Rate', _fmtPct(current['leadConversionRate']), previous.isNotEmpty ? _fmtPct(previous['leadConversionRate']) : null, const Color(0xFF7C3AED)),
+              kpiCard('New vs Returning', '${_int(current['newCustomers'])} / ${_int(current['returningCustomers'])}', null, textPrimary),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Top Channels Snapshot (Click Channels tab for full breakdown)',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w800, color: textPrimary),
+                ),
+                const SizedBox(height: 10),
+                if (_channels.isEmpty)
+                  Text('No attributed traffic or orders in this date range yet.', style: TextStyle(color: textMuted))
+                else
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      headingRowHeight: 36,
+                      dataRowMinHeight: 38,
+                      dataRowMaxHeight: 42,
+                      columns: const [
+                        DataColumn(label: Text('Channel')),
+                        DataColumn(label: Text('Leads'), numeric: true),
+                        DataColumn(label: Text('Orders'), numeric: true),
+                        DataColumn(label: Text('Paid'), numeric: true),
+                        DataColumn(label: Text('Delivered'), numeric: true),
+                        DataColumn(label: Text('Revenue'), numeric: true),
+                      ],
+                      rows: _channels.take(6).map((c) {
+                        return DataRow(cells: [
+                          DataCell(Text(c['channel']?.toString() ?? 'Direct', style: const TextStyle(fontWeight: FontWeight.w700))),
+                          DataCell(Text('${_int(c['leads'])}')),
+                          DataCell(Text('${_int(c['orders'])}')),
+                          DataCell(Text('${_int(c['paidOrders'])}')),
+                          DataCell(Text('${_int(c['deliveredOrders'])}')),
+                          DataCell(Text(_fmtCurrency(c['revenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                        ]);
+                      }).toList(),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChannelsTab(Color surface, Color border, Color textPrimary, Color textMuted) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Channel Performance (Click any row to inspect its campaigns)',
+            style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: _channels.isEmpty
+                ? Center(child: Text('No channel data for selected period.', style: TextStyle(color: textMuted)))
+                : SingleChildScrollView(
+                    scrollDirection: Axis.vertical,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        columns: const [
+                          DataColumn(label: Text('Channel')),
+                          DataColumn(label: Text('Visits'), numeric: true),
+                          DataColumn(label: Text('Customers'), numeric: true),
+                          DataColumn(label: Text('Leads'), numeric: true),
+                          DataColumn(label: Text('Orders'), numeric: true),
+                          DataColumn(label: Text('Paid'), numeric: true),
+                          DataColumn(label: Text('Delivered'), numeric: true),
+                          DataColumn(label: Text('Cancelled'), numeric: true),
+                          DataColumn(label: Text('RTO'), numeric: true),
+                          DataColumn(label: Text('Revenue'), numeric: true),
+                          DataColumn(label: Text('AOV'), numeric: true),
+                          DataColumn(label: Text('Conv %'), numeric: true),
+                          DataColumn(label: Text('Avg Days'), numeric: true),
+                        ],
+                        rows: _channels.map((c) {
+                          final ch = c['channel']?.toString() ?? 'Direct';
+                          return DataRow(
+                            onSelectChanged: (_) {
+                              setState(() => _campaignChannelFilter = ch);
+                              _reloadCampaigns();
+                              _tabController.animateTo(2);
+                            },
+                            cells: [
+                              DataCell(Text(ch, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF7C3AED)))),
+                              DataCell(Text('${_int(c['visitors'])}')),
+                              DataCell(Text('${_int(c['uniqueCustomers'])}')),
+                              DataCell(Text('${_int(c['leads'])}')),
+                              DataCell(Text('${_int(c['orders'])}')),
+                              DataCell(Text('${_int(c['paidOrders'])}')),
+                              DataCell(Text('${_int(c['deliveredOrders'])}')),
+                              DataCell(Text('${_int(c['cancelledOrders'])}')),
+                              DataCell(Text('${_int(c['rtoOrders'])}')),
+                              DataCell(Text(_fmtCurrency(c['revenue']), style: const TextStyle(fontWeight: FontWeight.w700))),
+                              DataCell(Text(_fmtCurrency(c['aov']))),
+                              DataCell(Text(_fmtPct(c['conversionRate']))),
+                              DataCell(Text(_num(c['avgDaysToConvert']).toStringAsFixed(1))),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCampaignsTab(Color surface, Color border, Color textPrimary, Color textMuted) {
+    final channelOptions = <String>{'All', ..._channels.map((e) => e['channel']?.toString() ?? 'Direct')};
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 260,
+                child: TextField(
+                  controller: _campaignSearchCtrl,
+                  decoration: const InputDecoration(
+                    hintText: 'Search campaign / source / ID...',
+                    prefixIcon: Icon(Icons.search, size: 18),
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (v) {
+                    _campaignQuery = v.trim();
+                    _reloadCampaigns();
+                  },
+                ),
+              ),
+              DropdownButton<String>(
+                value: _campaignChannelFilter ?? 'All',
+                items: channelOptions
+                    .map((c) => DropdownMenuItem(value: c, child: Text('Channel: $c')))
+                    .toList(),
+                onChanged: (v) {
+                  setState(() => _campaignChannelFilter = (v == null || v == 'All') ? null : v);
+                  _reloadCampaigns();
+                },
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  _campaignQuery = _campaignSearchCtrl.text.trim();
+                  _reloadCampaigns();
+                },
+                child: const Text('Apply'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: _campaigns.isEmpty
+                ? Center(child: Text('No campaign attribution records found.', style: TextStyle(color: textMuted)))
+                : SingleChildScrollView(
+                    scrollDirection: Axis.vertical,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        columns: const [
+                          DataColumn(label: Text('Campaign')),
+                          DataColumn(label: Text('Channel')),
+                          DataColumn(label: Text('Source / Medium')),
+                          DataColumn(label: Text('UTM ID')),
+                          DataColumn(label: Text('Leads'), numeric: true),
+                          DataColumn(label: Text('Orders'), numeric: true),
+                          DataColumn(label: Text('Paid'), numeric: true),
+                          DataColumn(label: Text('Delivered'), numeric: true),
+                          DataColumn(label: Text('Cancelled'), numeric: true),
+                          DataColumn(label: Text('RTO'), numeric: true),
+                          DataColumn(label: Text('Revenue'), numeric: true),
+                          DataColumn(label: Text('AOV'), numeric: true),
+                        ],
+                        rows: _campaigns.map((c) {
+                          return DataRow(cells: [
+                            DataCell(Text(c['utmCampaign']?.toString() ?? '(not set)', style: const TextStyle(fontWeight: FontWeight.w700))),
+                            DataCell(Text(c['channel']?.toString() ?? 'Direct')),
+                            DataCell(Text('${c['utmSource'] ?? '-'} / ${c['utmMedium'] ?? '-'}')),
+                            DataCell(Text(c['utmId']?.toString() ?? '-')),
+                            DataCell(Text('${_int(c['leads'])}')),
+                            DataCell(Text('${_int(c['orders'])}')),
+                            DataCell(Text('${_int(c['paidOrders'])}')),
+                            DataCell(Text('${_int(c['deliveredOrders'])}')),
+                            DataCell(Text('${_int(c['cancelledOrders'])}')),
+                            DataCell(Text('${_int(c['rtoOrders'])}')),
+                            DataCell(Text(_fmtCurrency(c['revenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                            DataCell(Text(_fmtCurrency(c['aov']))),
+                          ]);
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLandingPagesTab(Color surface, Color border, Color textPrimary, Color textMuted) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: _landingPages.isEmpty
+          ? Center(child: Text('No landing page attribution data yet.', style: TextStyle(color: textMuted)))
+          : SingleChildScrollView(
+              scrollDirection: Axis.vertical,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: DataTable(
+                  columns: const [
+                    DataColumn(label: Text('Landing Page URL')),
+                    DataColumn(label: Text('Visits'), numeric: true),
+                    DataColumn(label: Text('Leads'), numeric: true),
+                    DataColumn(label: Text('Orders'), numeric: true),
+                    DataColumn(label: Text('Revenue'), numeric: true),
+                    DataColumn(label: Text('Conv %'), numeric: true),
+                  ],
+                  rows: _landingPages.map((lp) {
+                    return DataRow(cells: [
+                      DataCell(Text(lp['landingPageUrl']?.toString() ?? '/', style: const TextStyle(fontWeight: FontWeight.w600))),
+                      DataCell(Text('${_int(lp['visitors'])}')),
+                      DataCell(Text('${_int(lp['leads'])}')),
+                      DataCell(Text('${_int(lp['orders'])}')),
+                      DataCell(Text(_fmtCurrency(lp['revenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                      DataCell(Text(_fmtPct(lp['conversionRate']))),
+                    ]);
+                  }).toList(),
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildReportsAndRulesTab(
+    Color surface,
+    Color border,
+    Color textPrimary,
+    Color textMuted, {
+    required bool canExport,
+    required bool canManageRules,
+  }) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Attribution CSV Export', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Download order-level attribution records (Order ID, Channel, First/Last Touch, UTMs, Click IDs, Days to Convert, Revenue, Status) for ${_fmtDate(_fromDate)} to ${_fmtDate(_toDate)}.',
+                        style: TextStyle(fontSize: 12, color: textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                ElevatedButton.icon(
+                  onPressed: (!canExport || _isExporting)
+                      ? null
+                      : () async {
+                          setState(() => _isExporting = true);
+                          try {
+                            await _api.downloadAttributionCsv(
+                              from: _fmtDate(_fromDate),
+                              to: _fmtDate(_toDate),
+                              channel: _campaignChannelFilter,
+                            );
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Export failed: $e')),
+                              );
+                            }
+                          } finally {
+                            if (mounted) setState(() => _isExporting = false);
+                          }
+                        },
+                  icon: const Icon(Icons.download_rounded, size: 17),
+                  label: Text(_isExporting ? 'Exporting...' : 'Download CSV'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF059669),
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Channel Classification Priority Rules (13-Tier Engine)',
+                        style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+                      ),
+                    ),
+                    if (canManageRules)
+                      OutlinedButton.icon(
+                        onPressed: _openAddRuleDialog,
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('Add Custom Rule'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (_rules.isEmpty)
+                  Text('Using built-in 13-tier priority rules.', style: TextStyle(color: textMuted))
+                else
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _rules.length,
+                    separatorBuilder: (_, _) => Divider(height: 1, color: border),
+                    itemBuilder: (context, idx) {
+                      final r = _rules[idx];
+                      final isCustom = r['systemDefault'] != true;
+                      return ListTile(
+                        dense: true,
+                        leading: CircleAvatar(
+                          radius: 13,
+                          backgroundColor: const Color(0xFF059669).withValues(alpha: 0.12),
+                          child: Text(
+                            '${r['priority'] ?? idx + 1}',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF059669)),
+                          ),
+                        ),
+                        title: Text(r['channelName']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                        subtitle: Text(
+                          [
+                            if (r['sourcePattern'] != null) 'source: ${r['sourcePattern']}',
+                            if (r['mediumPattern'] != null) 'medium: ${r['mediumPattern']}',
+                            if (r['clickIdKey'] != null) 'clickId: ${r['clickIdKey']}',
+                          ].join(' • '),
+                          style: TextStyle(fontSize: 11.5, color: textMuted),
+                        ),
+                        trailing: (canManageRules && isCustom && r['id'] != null)
+                            ? IconButton(
+                                icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626), size: 18),
+                                onPressed: () async {
+                                  await _api.deleteRule(r['id'].toString());
+                                  _loadAll();
+                                },
+                              )
+                            : Chip(
+                                label: Text(isCustom ? 'Custom' : 'System', style: const TextStyle(fontSize: 10)),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openAddRuleDialog() async {
+    final priorityCtrl = TextEditingController(text: '8');
+    final channelCtrl = TextEditingController();
+    final sourceCtrl = TextEditingController();
+    final mediumCtrl = TextEditingController();
+    final clickIdCtrl = TextEditingController();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Custom Classification Rule'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: priorityCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Priority (1-99)', border: OutlineInputBorder(), isDense: true),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: channelCtrl,
+                decoration: const InputDecoration(labelText: 'Channel Name *', border: OutlineInputBorder(), isDense: true),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: sourceCtrl,
+                decoration: const InputDecoration(labelText: 'Source Pattern (regex/substring)', border: OutlineInputBorder(), isDense: true),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: mediumCtrl,
+                decoration: const InputDecoration(labelText: 'Medium Pattern (regex/substring)', border: OutlineInputBorder(), isDense: true),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: clickIdCtrl,
+                decoration: const InputDecoration(labelText: 'Click ID Key (optional)', border: OutlineInputBorder(), isDense: true),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              if (channelCtrl.text.trim().isEmpty) return;
+              await _api.createRule(
+                priority: int.tryParse(priorityCtrl.text.trim()) ?? 8,
+                channelName: channelCtrl.text.trim(),
+                sourcePattern: sourceCtrl.text.trim(),
+                mediumPattern: mediumCtrl.text.trim(),
+                clickIdKey: clickIdCtrl.text.trim(),
+              );
+              if (ctx.mounted) Navigator.of(ctx).pop(true);
+            },
+            child: const Text('Save Rule'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) _loadAll();
+  }
+}

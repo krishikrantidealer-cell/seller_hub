@@ -25,6 +25,11 @@ const List<PermissionMeta> kAllSalesPermissions = [
   PermissionMeta('ORDERS_VIEW', 'View Orders & Tracking', 'Orders & Dispatch'),
   PermissionMeta('ORDERS_CREATE', 'Create Orders for Customers', 'Orders & Dispatch'),
   PermissionMeta('ORDERS_MANAGE', 'Confirm, Label, Pack & Cancel Orders', 'Orders & Dispatch'),
+  PermissionMeta('LEADS_VIEW', 'View Partner Leads & Bulk Enquiries', 'Leads & Enquiries'),
+  PermissionMeta('LEADS_MANAGE', 'Update Partner Lead & Bulk Enquiry Status', 'Leads & Enquiries'),
+  PermissionMeta('MARKETING_VIEW', 'View Marketing Intelligence & Attribution', 'Marketing Intelligence'),
+  PermissionMeta('MARKETING_EXPORT', 'Export Attributed Orders & Leads CSV', 'Marketing Intelligence'),
+  PermissionMeta('MARKETING_RULES_MANAGE', 'Manage Channel Classification Rules', 'Marketing Intelligence'),
 ];
 
 class AccessManagementView extends StatefulWidget {
@@ -97,6 +102,7 @@ class _AccessManagementViewState extends State<AccessManagementView> {
     final emailCtrl = TextEditingController(text: _generateRandomEmail('agent'));
     final phoneCtrl = TextEditingController();
     final passCtrl = TextEditingController(text: _generateRandomPassword());
+    String selectedRole = 'ROLE_SALES_AGENT';
     final selectedPerms = <String>{
       'DASHBOARD_VIEW',
       'USERS_CUSTOMERS_VIEW',
@@ -131,7 +137,9 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Create Sales Agent & Assign Access',
+                            selectedRole == 'ROLE_MARKETING'
+                                ? 'Create Marketing User & Assign Access'
+                                : 'Create Sales Agent & Assign Access',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
@@ -161,6 +169,54 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            Text(
+                              'ACCOUNT ROLE',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.7,
+                                color: const Color(0xFF64748B),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SegmentedButton<String>(
+                              segments: const [
+                                ButtonSegment<String>(
+                                  value: 'ROLE_SALES_AGENT',
+                                  label: Text('Sales Agent'),
+                                  icon: Icon(Icons.support_agent_rounded, size: 16),
+                                ),
+                                ButtonSegment<String>(
+                                  value: 'ROLE_MARKETING',
+                                  label: Text('Marketing'),
+                                  icon: Icon(Icons.campaign_rounded, size: 16),
+                                ),
+                              ],
+                              selected: {selectedRole},
+                              onSelectionChanged: (next) {
+                                setDialogState(() {
+                                  selectedRole = next.first;
+                                  selectedPerms.clear();
+                                  if (selectedRole == 'ROLE_MARKETING') {
+                                    selectedPerms.addAll([
+                                      'MARKETING_VIEW',
+                                      'MARKETING_EXPORT',
+                                      'ORDERS_VIEW',
+                                      'LEADS_VIEW',
+                                    ]);
+                                  } else {
+                                    selectedPerms.addAll([
+                                      'DASHBOARD_VIEW',
+                                      'USERS_CUSTOMERS_VIEW',
+                                      'USERS_CUSTOMERS_MANAGE',
+                                      'ORDERS_VIEW',
+                                      'ORDERS_CREATE',
+                                    ]);
+                                  }
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 12),
                             Row(
                               children: [
                                 Expanded(
@@ -318,6 +374,7 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                                         'firstName': firstCtrl.text.trim(),
                                         'lastName': lastCtrl.text.trim(),
                                         'email': emailCtrl.text.trim(),
+                                        'role': selectedRole,
                                         if (phoneCtrl.text.trim().isNotEmpty)
                                           'phoneNumber': phoneCtrl.text.trim(),
                                         if (passCtrl.text.trim().isNotEmpty)
@@ -345,7 +402,13 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                                   }
                                 },
                           icon: const Icon(Icons.check_rounded, size: 18),
-                          label: Text(submitting ? 'Creating...' : 'Create Sales Agent'),
+                          label: Text(
+                            submitting
+                                ? 'Creating...'
+                                : (selectedRole == 'ROLE_MARKETING'
+                                    ? 'Create Marketing User'
+                                    : 'Create Sales Agent'),
+                          ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF059669),
                             foregroundColor: Colors.white,
@@ -657,6 +720,8 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                 final agent = _agents[index];
                 final name = '${agent['firstName'] ?? ''} ${agent['lastName'] ?? ''}'.trim();
                 final email = agent['email']?.toString() ?? '';
+                final role = agent['role']?.toString() ?? 'ROLE_SALES_AGENT';
+                final isMarketingRole = role == 'ROLE_MARKETING' || role == 'MARKETING';
                 final isBlocked = agent['isBlocked'] == true;
                 final perms = ((agent['permissions'] as List<dynamic>?) ?? const [])
                     .map((e) => e.toString())
@@ -693,6 +758,27 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: (isMarketingRole
+                                            ? const Color(0xFF7C3AED)
+                                            : const Color(0xFF0284C7))
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    isMarketingRole ? 'MARKETING' : 'SALES',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: isMarketingRole
+                                          ? const Color(0xFF7C3AED)
+                                          : const Color(0xFF0284C7),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                   decoration: BoxDecoration(

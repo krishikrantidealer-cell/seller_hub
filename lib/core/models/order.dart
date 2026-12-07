@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'attribution.dart';
 
 /// Reference Bank Detail for Order Payment & Settlement
 class OrderBankDetail extends Equatable {
@@ -374,6 +375,7 @@ class MarketplaceOrder extends Equatable {
   final String createdByRole;
   final String createdByName;
   final String checkoutGroupId;
+  final AttributionSummaryData? attributionSummary;
 
   bool get isPanelOrder =>
       orderSource == 'ADMIN_PANEL' || orderSource == 'SALES_PANEL';
@@ -463,6 +465,7 @@ class MarketplaceOrder extends Equatable {
     this.createdByRole = '',
     this.createdByName = '',
     this.checkoutGroupId = '',
+    this.attributionSummary,
   });
 
   factory MarketplaceOrder.fromBackendJson(Map<String, dynamic> json) {
@@ -800,6 +803,11 @@ class MarketplaceOrder extends Equatable {
       createdByRole: json['createdByRole']?.toString().trim() ?? '',
       createdByName: json['createdByName']?.toString().trim() ?? '',
       checkoutGroupId: json['checkoutGroupId']?.toString().trim() ?? '',
+      attributionSummary: json['attributionSummary'] is Map
+          ? AttributionSummaryData.fromJson(
+              Map<String, dynamic>.from(json['attributionSummary'] as Map),
+            )
+          : null,
     );
   }
 

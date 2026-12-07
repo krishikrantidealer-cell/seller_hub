@@ -23,6 +23,7 @@ import 'package:seller_hub/logic/admin_user/seller_bloc.dart';
 import 'package:seller_hub/logic/admin_user/admin_user_event.dart';
 import 'package:seller_hub/logic/admin_user/admin_user_state.dart';
 import 'package:seller_hub/presentation/dashboard/views/access_management_view.dart';
+import 'package:seller_hub/presentation/dashboard/views/marketing_workspace_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/admin_create_order_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/banners_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/merchandising_studio_view.dart';
@@ -778,6 +779,11 @@ class _DashboardViewState extends State<DashboardView> {
       return const BulkEnquiriesView();
     }
 
+    // Nav Index 10: Marketing Attribution & Intelligence
+    if (_selectedNavIndex == 10) {
+      return const MarketingWorkspaceView();
+    }
+
     // Nav Index 7: Admin-Only Access Management
     if (_selectedNavIndex == 7) {
       final isAdmin = context.read<AuthBloc>().state.session?.isAdmin ?? false;
@@ -898,7 +904,9 @@ class _DashboardViewState extends State<DashboardView> {
         return session.hasAnyPermission(['ORDERS_VIEW', 'ORDERS_CREATE', 'ORDERS_MANAGE']);
       case 8:
       case 9:
-        return session.hasPermission('USERS_SELLERS_VIEW');
+        return session.hasAnyPermission(['USERS_SELLERS_VIEW', 'LEADS_VIEW', 'LEADS_MANAGE']);
+      case 10:
+        return session.hasAnyPermission(['MARKETING_VIEW', 'MARKETING_EXPORT', 'MARKETING_RULES_MANAGE']);
       case 7:
         return false;
       default:
@@ -907,7 +915,7 @@ class _DashboardViewState extends State<DashboardView> {
   }
 
   int? _firstPermittedNavIndex(dynamic session) {
-    for (final idx in const [0, 5, 6, 4, 1]) {
+    for (final idx in const [0, 10, 5, 8, 9, 6, 4, 1]) {
       if (_isNavIndexPermitted(idx, session)) return idx;
     }
     return null;

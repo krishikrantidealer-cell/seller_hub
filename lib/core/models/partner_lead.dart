@@ -1,3 +1,5 @@
+import 'attribution.dart';
+
 class PartnerLead {
   final String id;
   final String name;
@@ -13,6 +15,7 @@ class PartnerLead {
   final String status;
   final String notes;
   final DateTime? createdAt;
+  final AttributionSummaryData? attributionSummary;
 
   const PartnerLead({
     required this.id,
@@ -29,6 +32,7 @@ class PartnerLead {
     required this.status,
     required this.notes,
     this.createdAt,
+    this.attributionSummary,
   });
 
   factory PartnerLead.fromJson(Map<String, dynamic> json) {
@@ -48,6 +52,11 @@ class PartnerLead {
       notes: json['notes']?.toString() ?? '',
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'].toString())?.toLocal()
+          : null,
+      attributionSummary: json['attributionSummary'] is Map
+          ? AttributionSummaryData.fromJson(
+              Map<String, dynamic>.from(json['attributionSummary'] as Map),
+            )
           : null,
     );
   }
@@ -71,6 +80,7 @@ class PartnerLead {
       status: status ?? this.status,
       notes: notes ?? this.notes,
       createdAt: createdAt,
+      attributionSummary: attributionSummary,
     );
   }
 }

@@ -194,6 +194,18 @@ class DashboardSidebar extends StatelessWidget {
                       'ORDERS_MANAGE',
                     ]) ??
                     false;
+                final canLeads = session?.hasAnyPermission([
+                      'USERS_SELLERS_VIEW',
+                      'LEADS_VIEW',
+                      'LEADS_MANAGE',
+                    ]) ??
+                    false;
+                final canMarketing = session?.hasAnyPermission([
+                      'MARKETING_VIEW',
+                      'MARKETING_EXPORT',
+                      'MARKETING_RULES_MANAGE',
+                    ]) ??
+                    false;
                 final isAdmin = session?.isAdmin ?? false;
 
                 return SingleChildScrollView(
@@ -252,7 +264,7 @@ class DashboardSidebar extends StatelessWidget {
                           isDark: isDark,
                           badgeText: ordersCount > 0 ? '$ordersCount' : null,
                         ),
-                      if (canUsers)
+                      if (canLeads)
                         _buildSidebarNavItem(
                           context: context,
                           index: 8,
@@ -261,7 +273,7 @@ class DashboardSidebar extends StatelessWidget {
                           isDark: isDark,
                           isSelected: selectedIndex == 8,
                         ),
-                      if (canUsers)
+                      if (canLeads)
                         _buildSidebarNavItem(
                           context: context,
                           index: 9,
@@ -269,6 +281,15 @@ class DashboardSidebar extends StatelessWidget {
                           icon: Icons.request_quote_rounded,
                           isDark: isDark,
                           isSelected: selectedIndex == 9,
+                        ),
+                      if (canMarketing)
+                        _buildSidebarNavItem(
+                          context: context,
+                          index: 10,
+                          title: 'Marketing',
+                          icon: Icons.campaign_rounded,
+                          isDark: isDark,
+                          isSelected: selectedIndex == 10,
                         ),
                       if (isAdmin)
                         _buildSidebarNavItem(

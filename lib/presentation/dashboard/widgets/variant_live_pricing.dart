@@ -238,12 +238,30 @@ class LivePriceCalculation extends StatelessWidget {
     final margin = (swg != null && swg! > 0) ? (rate - swg!) : null;
     final qty = packQuantity > 0 ? packQuantity : 1;
     final cleanUnit = unit.trim();
+    final lowerUnit = cleanUnit.toLowerCase();
     String? perUnitLabel;
     if (rate > 0 && packSize > 0 && cleanUnit.isNotEmpty) {
       final totalUnits = packSize * qty;
-      final perUnit = rate / totalUnits;
-      final formatted = perUnit >= 10 ? perUnit.toStringAsFixed(1) : perUnit.toStringAsFixed(2);
-      perUnitLabel = '₹$formatted / 1 $cleanUnit';
+      if ((lowerUnit == 'ml' ||
+              lowerUnit == 'millilitre' ||
+              lowerUnit == 'milliliter') &&
+          totalUnits >= 1000) {
+        final perLitre = rate / (totalUnits / 1000.0);
+        perUnitLabel = '₹${perLitre.toStringAsFixed(2)} / 1 Ltr';
+      } else if ((lowerUnit == 'g' ||
+              lowerUnit == 'gm' ||
+              lowerUnit == 'gms' ||
+              lowerUnit == 'gram' ||
+              lowerUnit == 'grams') &&
+          totalUnits >= 1000) {
+        final perKg = rate / (totalUnits / 1000.0);
+        perUnitLabel = '₹${perKg.toStringAsFixed(2)} / 1 Kg';
+      } else {
+        final perUnit = rate / totalUnits;
+        final formatted =
+            perUnit >= 10 ? perUnit.toStringAsFixed(1) : perUnit.toStringAsFixed(2);
+        perUnitLabel = '₹$formatted / 1 $cleanUnit';
+      }
     } else if (rate > 0 && qty > 1) {
       final perPack = rate / qty;
       perUnitLabel = '₹${perPack.toStringAsFixed(2)} / pack';

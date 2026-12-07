@@ -652,7 +652,7 @@ class _AccessManagementViewState extends State<AccessManagementView> {
             ElevatedButton.icon(
               onPressed: _openCreateAgentDialog,
               icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-              label: Text('Create Sales Agent', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
+              label: Text('Create Agent', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF059669),
                 foregroundColor: Colors.white,
@@ -698,7 +698,7 @@ class _AccessManagementViewState extends State<AccessManagementView> {
             ),
             child: Center(
               child: Text(
-                'No sales agents created yet. Click "Create Sales Agent" to generate credentials and assign tabs.',
+                'No agents created yet. Click "Create Agent" to generate credentials and assign tabs.',
                 style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: const Color(0xFF64748B)),
               ),
             ),
@@ -843,7 +843,13 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                       const SizedBox(width: 12),
                       Wrap(
                         spacing: 8,
+                        runSpacing: 8,
                         children: [
+                          OutlinedButton.icon(
+                            onPressed: () => _openEditAgentDialog(agent),
+                            icon: const Icon(Icons.edit_outlined, size: 15),
+                            label: const Text('Edit Agent'),
+                          ),
                           OutlinedButton.icon(
                             onPressed: () => _openEditPermissionsDialog(agent),
                             icon: const Icon(Icons.tune_rounded, size: 15),
@@ -873,6 +879,230 @@ class _AccessManagementViewState extends State<AccessManagementView> {
           ),
       ],
     );
+  }
+
+  Future<void> _openEditAgentDialog(Map<String, dynamic> agent) async {
+    final firstCtrl = TextEditingController(text: agent['firstName']?.toString() ?? '');
+    final lastCtrl = TextEditingController(text: agent['lastName']?.toString() ?? '');
+    final phoneCtrl = TextEditingController(text: agent['phoneNumber']?.toString() ?? '');
+    String selectedRole = (agent['role']?.toString() == 'ROLE_MARKETING' || agent['role']?.toString() == 'MARKETING')
+        ? 'ROLE_MARKETING'
+        : 'ROLE_SALES_AGENT';
+    final selectedPerms = ((agent['permissions'] as List<dynamic>?) ?? const [])
+        .map((e) => e.toString())
+        .toSet();
+    bool submitting = false;
+    String? dialogError;
+
+    final updated = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final surface = isDark ? const Color(0xFF0F172A) : Colors.white;
+          final border = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+          return Dialog(
+            backgroundColor: surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620, maxHeight: 680),
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.edit_outlined, color: Color(0xFF059669), size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Edit Agent • ${agent['email'] ?? ''}',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: submitting ? null : () => Navigator.of(ctx).pop(false),
+                        ),
+                      ],
+                    ),
+                    if (dialogError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(dialogError!, style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12)),
+                    ],
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'ACCOUNT ROLE',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.7,
+                                color: const Color(0xFF64748B),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SegmentedButton<String>(
+                              segments: const [
+                                ButtonSegment<String>(
+                                  value: 'ROLE_SALES_AGENT',
+                                  label: Text('Sales Agent'),
+                                  icon: Icon(Icons.support_agent_rounded, size: 16),
+                                ),
+                                ButtonSegment<String>(
+                                  value: 'ROLE_MARKETING',
+                                  label: Text('Marketing'),
+                                  icon: Icon(Icons.campaign_rounded, size: 16),
+                                ),
+                              ],
+                              selected: {selectedRole},
+                              onSelectionChanged: (next) => setDialogState(() => selectedRole = next.first),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: firstCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'First Name *',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextField(
+                                    controller: lastCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Last Name',
+                                      isDense: true,
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: phoneCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Phone Number',
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'ASSIGNED TABS & PERMISSIONS',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.7,
+                                color: const Color(0xFF64748B),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: border),
+                              ),
+                              child: Column(
+                                children: kAllSalesPermissions.map((perm) {
+                                  return CheckboxListTile(
+                                    dense: true,
+                                    value: selectedPerms.contains(perm.key),
+                                    activeColor: const Color(0xFF059669),
+                                    title: Text(perm.label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                                    subtitle: Text('${perm.group} • ${perm.key}', style: GoogleFonts.jetBrainsMono(fontSize: 10)),
+                                    onChanged: (v) {
+                                      setDialogState(() {
+                                        if (v == true) {
+                                          selectedPerms.add(perm.key);
+                                        } else {
+                                          selectedPerms.remove(perm.key);
+                                        }
+                                      });
+                                    },
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: submitting ? null : () => Navigator.of(ctx).pop(false),
+                          child: const Text('Cancel'),
+                        ),
+                        const SizedBox(width: 10),
+                        ElevatedButton.icon(
+                          onPressed: submitting
+                              ? null
+                              : () async {
+                                  if (firstCtrl.text.trim().isEmpty) {
+                                    setDialogState(() => dialogError = 'First name is required.');
+                                    return;
+                                  }
+                                  setDialogState(() {
+                                    submitting = true;
+                                    dialogError = null;
+                                  });
+                                  try {
+                                    final api = context.read<OrderBloc>().apiClient;
+                                    await api.put(
+                                      ApiEndpoints.adminSalesAgentById(agent['id'].toString()),
+                                      body: {
+                                        'firstName': firstCtrl.text.trim(),
+                                        'lastName': lastCtrl.text.trim(),
+                                        'phoneNumber': phoneCtrl.text.trim(),
+                                        'role': selectedRole,
+                                        'permissions': selectedPerms.toList(),
+                                      },
+                                      requiresAuth: true,
+                                    );
+                                    if (ctx.mounted) Navigator.of(ctx).pop(true);
+                                  } catch (e) {
+                                    setDialogState(() {
+                                      submitting = false;
+                                      dialogError = e.toString();
+                                    });
+                                  }
+                                },
+                          icon: const Icon(Icons.save_rounded, size: 17),
+                          label: Text(submitting ? 'Saving...' : 'Save Changes'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF059669),
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (updated == true) {
+      _loadAgents();
+    }
   }
 
   Widget _kpiCard(String title, String value, Color color, bool isDark, Color surface, Color border) {

@@ -418,132 +418,475 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
 
   Future<void> _openAddProductsModal() async {
     final prodState = context.read<ProductBloc>().state;
-    final catalog = prodState.allCatalogProducts.isNotEmpty ? prodState.allCatalogProducts : prodState.products;
+    final catalog = (prodState.allCatalogProducts.isNotEmpty
+            ? prodState.allCatalogProducts
+            : prodState.products)
+        .where((p) => !p.isDeleted)
+        .toList();
     final existingPos = <String, int>{};
     for (var i = 0; i < _items.length; i++) {
       existingPos[_items[i].productId] = i + 1;
     }
     final picked = <String>{};
     String query = '';
+    String availabilityFilter = 'ALL'; // ALL | AVAILABLE | SELECTED
+    int currentPage = 0;
+    int pageSize = 25;
 
     final confirmed = await showDialog<List<Product>>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final surfaceColor = isDark ? const Color(0xFF161E2E) : Colors.white;
+          final borderColor = isDark ? const Color(0xFF1F2937) : const Color(0xFFE2E8F0);
+          final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+          final textSecondary = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
           final filtered = catalog.where((p) {
-            if (p.isDeleted) return false;
+            if (availabilityFilter == 'AVAILABLE' && existingPos.containsKey(p.id)) {
+              return false;
+            }
+            if (availabilityFilter == 'SELECTED' && !picked.contains(p.id)) {
+              return false;
+            }
             if (query.isEmpty) return true;
-            final hay = '${p.title} ${p.sku} ${p.id} ${p.sellerName}'.toLowerCase();
+            final hay =
+                '${p.title} ${p.sku} ${p.id} ${p.sellerName} ${p.brandName}'.toLowerCase();
             return hay.contains(query);
-          }).take(80).toList();
+          }).toList();
+
+          final totalItems = filtered.length;
+          final effectivePageSize = pageSize <= 0 ? (totalItems == 0 ? 1 : totalItems) : pageSize;
+          final totalPages = totalItems == 0 ? 1 : (totalItems / effectivePageSize).ceil();
+          final safePage = currentPage.clamp(0, totalPages - 1);
+          final startIdx = totalItems == 0 ? 0 : safePage * effectivePageSize;
+          final endIdx = totalItems == 0
+              ? 0
+              : (startIdx + effectivePageSize).clamp(0, totalItems);
+          final pageItems = filtered.sublist(startIdx, endIdx);
+          final selectableOnPage =
+              pageItems.where((p) => !existingPos.containsKey(p.id)).toList();
+          final allPageSelected = selectableOnPage.isNotEmpty &&
+              selectableOnPage.every((p) => picked.contains(p.id));
+
+          final screenSize = MediaQuery.sizeOf(ctx);
+          final dialogWidth = (screenSize.width * 0.90).clamp(640.0, 1140.0);
+          final dialogHeight = (screenSize.height * 0.88).clamp(520.0, 820.0);
 
           return Dialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            backgroundColor: surfaceColor,
+            insetPadding: const EdgeInsets.all(20),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: borderColor),
+            ),
             child: SizedBox(
-              width: 640,
-              height: 540,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              width: dialogWidth,
+              height: dialogHeight,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 16, 14),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: borderColor)),
+                    ),
+                    child: Row(
                       children: [
-                        Expanded(
-                          child: Text(
-                            'Add Products to ${_selectedSummary?.title ?? _selectedKey}',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800),
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF059669).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.playlist_add_rounded,
+                            color: Color(0xFF059669),
+                            size: 20,
                           ),
                         ),
-                        IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Add Products to ${_selectedSummary?.title ?? _selectedKey}',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: textPrimary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${catalog.length} total products in catalog • ${existingPos.length} already in this section • ${picked.length} selected',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: Icon(Icons.close_rounded, color: textSecondary),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      autofocus: true,
-                      onChanged: (v) => setModalState(() => query = v.trim().toLowerCase()),
-                      decoration: InputDecoration(
-                        hintText: 'Search by product name, SKU, product ID, or seller...',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                        isDense: true,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: ListView.separated(
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (_, idx) {
-                          final p = filtered[idx];
-                          final alreadyPos = existingPos[p.id];
-                          final isPicked = picked.contains(p.id);
-                          return ListTile(
-                            dense: true,
-                            leading: AppProductImage(imageUrl: p.thumbnailUrl, width: 38, height: 38, borderRadius: 6),
-                            title: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                            subtitle: Text('${p.sku} • ₹${p.price.toStringAsFixed(0)} • Stock: ${p.stock}',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 11)),
-                            trailing: alreadyPos != null
-                                ? Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF059669).withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text('Already #$alreadyPos',
-                                        style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 11, fontWeight: FontWeight.w700, color: const Color(0xFF059669))),
-                                  )
-                                : Checkbox(
-                                    value: isPicked,
-                                    activeColor: const Color(0xFF059669),
-                                    onChanged: (v) => setModalState(() {
-                                      if (v == true) {
-                                        picked.add(p.id);
-                                      } else {
-                                        picked.remove(p.id);
-                                      }
-                                    }),
-                                  ),
-                            onTap: alreadyPos != null
-                                ? null
-                                : () => setModalState(() {
-                                      if (isPicked) {
-                                        picked.remove(p.id);
-                                      } else {
-                                        picked.add(p.id);
-                                      }
-                                    }),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                  ),
+
+                  // Search & Filter Toolbar
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 14, 22, 10),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                        SizedBox(
+                          width: 360,
+                          height: 40,
+                          child: TextField(
+                            autofocus: true,
+                            style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textPrimary),
+                            onChanged: (v) => setModalState(() {
+                              query = v.trim().toLowerCase();
+                              currentPage = 0;
+                            }),
+                            decoration: InputDecoration(
+                              hintText: 'Search by product name, SKU, ID, brand, or seller...',
+                              hintStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textSecondary),
+                              prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSecondary),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                        for (final opt in [
+                          ('ALL', 'All (${catalog.length})'),
+                          ('AVAILABLE', 'Not Added (${catalog.where((p) => !existingPos.containsKey(p.id)).length})'),
+                          ('SELECTED', 'Selected (${picked.length})'),
+                        ])
+                          ChoiceChip(
+                            label: Text(opt.$2),
+                            selected: availabilityFilter == opt.$1,
+                            showCheckmark: false,
+                            selectedColor: const Color(0xFF059669),
+                            labelStyle: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: availabilityFilter == opt.$1 ? Colors.white : textSecondary,
+                            ),
+                            onSelected: (_) => setModalState(() {
+                              availabilityFilter = opt.$1;
+                              currentPage = 0;
+                            }),
+                          ),
+                        if (selectableOnPage.isNotEmpty)
+                          OutlinedButton.icon(
+                            onPressed: () => setModalState(() {
+                              if (allPageSelected) {
+                                for (final p in selectableOnPage) {
+                                  picked.remove(p.id);
+                                }
+                              } else {
+                                for (final p in selectableOnPage) {
+                                  picked.add(p.id);
+                                }
+                              }
+                            }),
+                            icon: Icon(
+                              allPageSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+                              size: 16,
+                            ),
+                            label: Text(allPageSelected ? 'Deselect Page' : 'Select Page (${selectableOnPage.length})'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: textPrimary,
+                              side: BorderSide(color: borderColor),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              textStyle: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        if (picked.isNotEmpty)
+                          TextButton(
+                            onPressed: () => setModalState(() => picked.clear()),
+                            child: Text(
+                              'Clear Selected',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFFDC2626),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  // Product List
+                  Expanded(
+                    child: pageItems.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.search_off_rounded, size: 40, color: textSecondary),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'No products match your filter.',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.symmetric(horizontal: 22),
+                            itemCount: pageItems.length,
+                            separatorBuilder: (_, _) => Divider(height: 1, color: borderColor),
+                            itemBuilder: (_, idx) {
+                              final p = pageItems[idx];
+                              final alreadyPos = existingPos[p.id];
+                              final isPicked = picked.contains(p.id);
+                              final rowNumber = startIdx + idx + 1;
+                              return ListTile(
+                                dense: true,
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                leading: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 30,
+                                      child: Text(
+                                        '#$rowNumber',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                    AppProductImage(
+                                      imageUrl: p.thumbnailUrl,
+                                      width: 42,
+                                      height: 42,
+                                      borderRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                                title: Text(
+                                  p.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  [
+                                    p.sku,
+                                    if (p.brandName.isNotEmpty) p.brandName,
+                                    '₹${p.price.toStringAsFixed(0)}',
+                                    'Stock: ${p.stock}',
+                                  ].join(' • '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11.5,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                                trailing: alreadyPos != null
+                                    ? Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF059669).withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          'Already #$alreadyPos',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: const Color(0xFF059669),
+                                          ),
+                                        ),
+                                      )
+                                    : Checkbox(
+                                        value: isPicked,
+                                        activeColor: const Color(0xFF059669),
+                                        onChanged: (v) => setModalState(() {
+                                          if (v == true) {
+                                            picked.add(p.id);
+                                          } else {
+                                            picked.remove(p.id);
+                                          }
+                                        }),
+                                      ),
+                                onTap: alreadyPos != null
+                                    ? null
+                                    : () => setModalState(() {
+                                          if (isPicked) {
+                                            picked.remove(p.id);
+                                          } else {
+                                            picked.add(p.id);
+                                          }
+                                        }),
+                              );
+                            },
+                          ),
+                  ),
+
+                  // Pagination & Action Footer
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: borderColor)),
+                    ),
+                    child: Row(
+                      children: [
+                        // Left: Pagination controls
+                        Expanded(
+                          child: Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                totalItems == 0
+                                    ? '0 products'
+                                    : 'Showing ${startIdx + 1}–$endIdx of $totalItems',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: textSecondary,
+                                ),
+                              ),
+                              DropdownButtonHideUnderline(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: borderColor),
+                                  ),
+                                  child: DropdownButton<int>(
+                                    value: pageSize,
+                                    isDense: true,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: textPrimary,
+                                    ),
+                                    items: const [
+                                      DropdownMenuItem(value: 25, child: Text('25 / page')),
+                                      DropdownMenuItem(value: 50, child: Text('50 / page')),
+                                      DropdownMenuItem(value: 100, child: Text('100 / page')),
+                                      DropdownMenuItem(value: 0, child: Text('Show All')),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v == null) return;
+                                      setModalState(() {
+                                        pageSize = v;
+                                        currentPage = 0;
+                                      });
+                                    },
+                                  ),
+                                ),
+                              ),
+                              if (totalPages > 1)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'First page',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: safePage > 0
+                                          ? () => setModalState(() => currentPage = 0)
+                                          : null,
+                                      icon: const Icon(Icons.first_page_rounded, size: 18),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Previous page',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: safePage > 0
+                                          ? () => setModalState(() => currentPage = safePage - 1)
+                                          : null,
+                                      icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                                      child: Text(
+                                        'Page ${safePage + 1} / $totalPages',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Next page',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: safePage < totalPages - 1
+                                          ? () => setModalState(() => currentPage = safePage + 1)
+                                          : null,
+                                      icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Last page',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: safePage < totalPages - 1
+                                          ? () => setModalState(() => currentPage = totalPages - 1)
+                                          : null,
+                                      icon: const Icon(Icons.last_page_rounded, size: 18),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        // Right: Cancel & Add buttons
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Cancel'),
+                        ),
                         const SizedBox(width: 8),
                         ElevatedButton.icon(
                           onPressed: picked.isEmpty
                               ? null
                               : () {
-                                  final selected = catalog.where((p) => picked.contains(p.id)).toList();
+                                  final selected =
+                                      catalog.where((p) => picked.contains(p.id)).toList();
                                   Navigator.pop(ctx, selected);
                                 },
                           icon: const Icon(Icons.add_rounded, size: 16),
-                          label: Text('Add ${picked.length} Product${picked.length == 1 ? '' : 's'}'),
+                          label: Text(
+                            'Add ${picked.length} Product${picked.length == 1 ? '' : 's'}',
+                          ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF059669),
                             foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           );

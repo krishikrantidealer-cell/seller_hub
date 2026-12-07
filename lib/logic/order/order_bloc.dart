@@ -69,13 +69,26 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
         requiresAuth: true,
       );
       final parsed = _parsePagedOrders(response, fallbackPage: event.page);
+      final preserveExtraPages =
+          event.isRefresh && event.page == 0 && state.currentPage > 0 && state.orders.isNotEmpty;
+      List<MarketplaceOrder> mergedOrders = parsed.items;
+      if (preserveExtraPages) {
+        final existingById = {for (final o in state.orders) o.id: o};
+        final refreshedIds = {for (final o in parsed.items) o.id};
+        final freshById = {for (final o in parsed.items) o.id: o};
+        final newTopOrders = parsed.items.where((o) => !existingById.containsKey(o.id)).toList();
+        final updatedExisting = state.orders.map((o) {
+          return refreshedIds.contains(o.id) ? (freshById[o.id] ?? o) : o;
+        }).toList();
+        mergedOrders = [...newTopOrders, ...updatedExisting];
+      }
       emit(state.copyWith(
         status: AdminOrderStatus.loaded,
-        orders: parsed.items,
-        currentPage: parsed.page,
+        orders: mergedOrders,
+        currentPage: preserveExtraPages ? state.currentPage : parsed.page,
         totalPages: parsed.totalPages,
         totalElements: parsed.totalElements,
-        hasMore: parsed.hasMore,
+        hasMore: preserveExtraPages ? state.hasMore : parsed.hasMore,
         isLoadingMore: false,
         clearError: true,
       ));

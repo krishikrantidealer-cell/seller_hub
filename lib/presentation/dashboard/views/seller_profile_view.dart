@@ -433,6 +433,41 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
     final finalEditPhone = cleanEditPhone.length > 10
         ? cleanEditPhone.substring(cleanEditPhone.length - 10)
         : cleanEditPhone;
+    final emailTrimmed = _emailController.text.trim().toLowerCase();
+    final accNumber = _accNumberController.text.trim();
+    final ifscCode = _ifscController.text.trim().toUpperCase();
+    final upiId = _upiController.text.trim();
+
+    String? validationError;
+    if (cleanEditPhone.isNotEmpty && finalEditPhone.length != 10) {
+      validationError = 'Please enter a valid 10-digit phone number.';
+    } else if (emailTrimmed.isNotEmpty &&
+        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(emailTrimmed)) {
+      validationError = 'Please enter a valid email address.';
+    } else if (gstin.isNotEmpty && gstin.length != 15) {
+      validationError = 'GSTIN must be exactly 15 characters.';
+    } else if (panNumber.isNotEmpty &&
+        !RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(panNumber)) {
+      validationError = 'PAN must be 10 characters (e.g. ABCDE1234F).';
+    } else if (accNumber.isNotEmpty &&
+        !RegExp(r'^\d{9,18}$').hasMatch(accNumber)) {
+      validationError = 'Bank Account Number must be 9 to 18 digits.';
+    } else if (ifscCode.isNotEmpty &&
+        !RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(ifscCode)) {
+      validationError = 'IFSC Code must be 11 characters (e.g. SBIN0001234).';
+    } else if (upiId.isNotEmpty && !upiId.contains('@')) {
+      validationError = 'Please enter a valid UPI ID (e.g. name@bank).';
+    }
+    if (validationError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(validationError),
+          backgroundColor: const Color(0xFFE11D48),
+        ),
+      );
+      return;
+    }
+
     final targetInt = int.tryParse(_monthlyTargetController.text.trim());
 
     final updatePayload = <String, dynamic>{

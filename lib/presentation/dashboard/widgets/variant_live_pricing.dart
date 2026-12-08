@@ -208,6 +208,7 @@ class LivePriceCalculation extends StatelessWidget {
   final String unit;
   final int packQuantity;
   final double? courierCharges;
+  final double? codCharge;
   final double gstPercentage;
   final double commissionPercentage;
   final double discountRs;
@@ -224,6 +225,7 @@ class LivePriceCalculation extends StatelessWidget {
     this.unit = '',
     this.packQuantity = 1,
     this.courierCharges,
+    this.codCharge,
     this.gstPercentage = 0.0,
     this.commissionPercentage = 0.0,
     required this.discountRs,
@@ -311,7 +313,7 @@ class LivePriceCalculation extends StatelessWidget {
               if (isMarketplace)
                 _PriceMetric(
                   'COD & Bank Charge',
-                  '₹${fixedCodAndBankCharge.toStringAsFixed(2)}',
+                  '₹${(codCharge ?? fixedCodAndBankCharge).toStringAsFixed(2)}',
                   isDark,
                 ),
               if (mrp != null && mrp! > 0 && discountRs > 0)

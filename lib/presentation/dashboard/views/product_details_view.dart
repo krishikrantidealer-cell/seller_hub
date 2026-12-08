@@ -405,7 +405,13 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
           ? initialVar.courierCharges.round().toString()
           : '',
     );
-    _codChargeController = TextEditingController(text: '60');
+    _codChargeController = TextEditingController(
+      text: (initialVar != null && initialVar.codCharge > 0
+              ? initialVar.codCharge
+              : LivePriceCalculation.fixedCodAndBankCharge)
+          .round()
+          .toString(),
+    );
     _paymentMethodController = TextEditingController(
       text: kPaymentMethodOptions.contains(initialVar?.paymentMethod)
           ? initialVar!.paymentMethod
@@ -524,7 +530,9 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     final courier = _editIsMarketplace
         ? (double.tryParse(_courierChargesController.text.trim()) ?? 0.0)
         : 0.0;
-    final cod = _editIsMarketplace ? LivePriceCalculation.fixedCodAndBankCharge : 0.0;
+    final cod = _editIsMarketplace
+        ? (double.tryParse(_codChargeController.text.trim()) ?? 0.0)
+        : 0.0;
     final commission = double.tryParse(_commissionController.text.trim()) ?? 0.0;
     final st = int.tryParse(_stockController.text.trim()) ?? 0;
     final psDouble = double.tryParse(_packSizeController.text.trim()) ?? 0.0;
@@ -609,7 +617,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     final swg = double.tryParse(_swgController.text.trim()) ?? 0.0;
     final comm = double.tryParse(_commissionController.text.trim()) ?? 0.0;
     final courier = double.tryParse(_courierChargesController.text.trim()) ?? 0.0;
-    const cod = LivePriceCalculation.fixedCodAndBankCharge;
+    final cod = double.tryParse(_codChargeController.text.trim()) ?? 0.0;
     if (swg > 0) {
       final calculated = LivePriceCalculation.computeSellingRate(
         swg: swg,
@@ -697,7 +705,11 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       _codChargeController.text = '0';
       _recalculateSwgFromSellingRate();
     } else {
-      _codChargeController.text = LivePriceCalculation.fixedCodAndBankCharge.round().toString();
+      if (_codChargeController.text.trim().isEmpty ||
+          _codChargeController.text.trim() == '0') {
+        _codChargeController.text =
+            LivePriceCalculation.fixedCodAndBankCharge.round().toString();
+      }
       _recalculateCourierFromWeight();
       _recalculateSellingRate();
     }
@@ -708,7 +720,9 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       final v = _workingVariants[i];
       if (_editIsMarketplace) {
         final newCourier = LivePriceCalculation.computeCourierChargeFromWeightGrams(v.productWeight);
-        const newCod = LivePriceCalculation.fixedCodAndBankCharge;
+        final newCod = v.codCharge > 0
+            ? v.codCharge
+            : LivePriceCalculation.fixedCodAndBankCharge;
         final newRate = v.swg > 0
             ? LivePriceCalculation.computeSellingRate(
                 swg: v.swg,
@@ -769,7 +783,11 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       _courierChargesController.text = v.courierCharges > 0
           ? v.courierCharges.round().toString()
           : '';
-      _codChargeController.text = '60';
+      _codChargeController.text = (v.codCharge > 0
+              ? v.codCharge
+              : LivePriceCalculation.fixedCodAndBankCharge)
+          .round()
+          .toString();
       _paymentMethodController.text = kPaymentMethodOptions.contains(v.paymentMethod)
           ? v.paymentMethod
           : '';
@@ -3433,7 +3451,11 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           isDark: isDark,
                           borderColor: borderColor,
-                          readOnly: true,
+                          readOnly: !_isEditing,
+                          onChanged: (_) {
+                            _recalculateSellingRate();
+                            _onVariantFieldChanged();
+                          },
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -3495,6 +3517,9 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                             unit: _unitController.text.trim(),
                             packQuantity: packQtyVal,
                             courierCharges: _editIsMarketplace ? courierVal : 0.0,
+                            codCharge: _editIsMarketplace
+                                ? (double.tryParse(_codChargeController.text.trim()) ?? 0.0)
+                                : 0.0,
                             commissionPercentage: commVal,
                             discountRs: discRs,
                             discountPct: discPct,

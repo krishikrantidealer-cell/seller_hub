@@ -242,7 +242,11 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
     _variantCourierChargesController.text = v.courierCharges > 0
         ? v.courierCharges.round().toString()
         : '';
-    _variantCodChargeController.text = '60';
+    _variantCodChargeController.text = (v.codCharge > 0
+            ? v.codCharge
+            : LivePriceCalculation.fixedCodAndBankCharge)
+        .round()
+        .toString();
     _selectedPaymentMethod = kPaymentMethodOptions.contains(v.paymentMethod)
         ? v.paymentMethod
         : '';
@@ -282,7 +286,9 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
     final courier = _isMarketplace
         ? (double.tryParse(_variantCourierChargesController.text.trim()) ?? cur.courierCharges)
         : 0.0;
-    final cod = _isMarketplace ? LivePriceCalculation.fixedCodAndBankCharge : 0.0;
+    final cod = _isMarketplace
+        ? (double.tryParse(_variantCodChargeController.text.trim()) ?? cur.codCharge)
+        : 0.0;
     final swgVal = double.tryParse(_variantSwgController.text.trim()) ?? cur.swg;
     final st = int.tryParse(_variantStockController.text.trim()) ?? cur.stock;
     final psDouble = double.tryParse(_variantPackSizeController.text.trim());
@@ -1240,7 +1246,7 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
     final swg = double.tryParse(_variantSwgController.text.trim()) ?? 0.0;
     final comm = double.tryParse(_variantCommissionController.text.trim()) ?? 0.0;
     final courier = double.tryParse(_variantCourierChargesController.text.trim()) ?? 0.0;
-    const cod = LivePriceCalculation.fixedCodAndBankCharge;
+    final cod = double.tryParse(_variantCodChargeController.text.trim()) ?? 0.0;
     if (swg > 0) {
       final calculated = LivePriceCalculation.computeSellingRate(
         swg: swg,
@@ -1299,8 +1305,11 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
       _variantCodChargeController.text = '0';
       _recalculateSwgFromSellingRate();
     } else {
-      _variantCodChargeController.text =
-          LivePriceCalculation.fixedCodAndBankCharge.round().toString();
+      if (_variantCodChargeController.text.trim().isEmpty ||
+          _variantCodChargeController.text.trim() == '0') {
+        _variantCodChargeController.text =
+            LivePriceCalculation.fixedCodAndBankCharge.round().toString();
+      }
       _recalculateCourierFromWeight();
       _recalculateSellingRate();
     }
@@ -1311,7 +1320,9 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
       final v = _variants[i];
       if (_isMarketplace) {
         final newCourier = LivePriceCalculation.computeCourierChargeFromWeightGrams(v.productWeight);
-        const newCod = LivePriceCalculation.fixedCodAndBankCharge;
+        final newCod = v.codCharge > 0
+            ? v.codCharge
+            : LivePriceCalculation.fixedCodAndBankCharge;
         final newRate = v.swg > 0
             ? LivePriceCalculation.computeSellingRate(
                 swg: v.swg,
@@ -1770,7 +1781,11 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
                             '60',
                             isDark,
                             isNumber: true,
-                            readOnly: true,
+                            onChanged: (_) {
+                              _recalculateSellingRate();
+                              _syncCurrentVariantFromControllers();
+                              setState(() {});
+                            },
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -1803,6 +1818,9 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
                       unit: _selectedVariantUnit,
                       packQuantity: packQty,
                       courierCharges: _isMarketplace ? courier : 0.0,
+                      codCharge: _isMarketplace
+                          ? (double.tryParse(_variantCodChargeController.text.trim()) ?? 0.0)
+                          : 0.0,
                       commissionPercentage: double.tryParse(_variantCommissionController.text.trim()) ?? 0.0,
                       gstPercentage: (double.tryParse(_variantGstController.text.trim()) ?? _selectedVariantGst).clamp(0.0, 100.0),
                       discountRs: discountRs,

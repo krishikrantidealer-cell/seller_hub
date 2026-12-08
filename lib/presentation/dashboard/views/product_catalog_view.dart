@@ -83,11 +83,14 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
       final status = data['status']?.toString() ?? 'DONE';
       final synced = data['syncedVariants'] ?? 0;
       final deleted = data['deletedVariants'] ?? 0;
-      final failed = data['failedVariants'] ?? 0;
+      final failed = (data['failedVariants'] as num?)?.toInt() ?? 0;
       final lastError = data['lastError']?.toString();
+      final customMsg = data['message']?.toString();
       final msg = lastError != null && lastError.isNotEmpty
           ? 'Merchant Sync ($status): $synced synced, $failed failed • $lastError'
-          : 'Google Merchant Sync ($status): $synced synced, $deleted removed';
+          : (status == 'STARTED' || status == 'IN_PROGRESS') && customMsg != null && customMsg.isNotEmpty
+              ? customMsg
+              : 'Google Merchant Sync ($status): $synced synced, $deleted removed';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(msg),

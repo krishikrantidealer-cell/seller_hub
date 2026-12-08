@@ -74,8 +74,10 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
     if (_isSyncingMerchant) return;
     setState(() => _isSyncingMerchant = true);
     try {
-      final resp = await InjectionContainer.instance.apiClient
-          .post('/api/v1/admin/products/merchant-sync');
+      final resp = await InjectionContainer.instance.apiClient.post(
+        '/api/v1/admin/products/merchant-sync',
+        requiresAuth: true,
+      );
       if (!mounted) return;
       final data = resp['data'] is Map ? Map<String, dynamic>.from(resp['data'] as Map) : const <String, dynamic>{};
       final status = data['status']?.toString() ?? 'DONE';

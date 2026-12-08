@@ -55,6 +55,7 @@ class AdminUser extends Equatable {
   final String firstName;
   final String lastName;
   final String? shopName;
+  final String? brandName;
   final String? sellerCode;
   final String role;
   final UserAddress? address;
@@ -94,6 +95,7 @@ class AdminUser extends Equatable {
     this.firstName = '',
     this.lastName = '',
     this.shopName,
+    this.brandName,
     this.sellerCode,
     required this.role,
     this.address,
@@ -194,6 +196,7 @@ class AdminUser extends Equatable {
       firstName: json['firstName']?.toString() ?? '',
       lastName: json['lastName']?.toString() ?? '',
       shopName: json['shopName']?.toString(),
+      brandName: json['brandName']?.toString(),
       sellerCode: json['sellerCode']?.toString(),
       role: json['role']?.toString() ?? 'ROLE_CUSTOMER',
       address: parsedAddress,
@@ -245,6 +248,7 @@ class AdminUser extends Equatable {
         'firstName': firstName,
         'lastName': lastName,
         'shopName': shopName,
+        if (brandName != null) 'brandName': brandName,
         if (sellerCode != null) 'sellerCode': sellerCode,
         'role': role,
         'address': address?.toJson(),
@@ -323,6 +327,7 @@ class AdminUser extends Equatable {
     String? firstName,
     String? lastName,
     String? shopName,
+    String? brandName,
     String? sellerCode,
     String? role,
     UserAddress? address,
@@ -360,6 +365,7 @@ class AdminUser extends Equatable {
       firstName: firstName ?? this.firstName,
       lastName: lastName ?? this.lastName,
       shopName: shopName ?? this.shopName,
+      brandName: brandName ?? this.brandName,
       sellerCode: sellerCode ?? this.sellerCode,
       role: role ?? this.role,
       address: address ?? this.address,
@@ -400,6 +406,7 @@ class AdminUser extends Equatable {
         firstName,
         lastName,
         shopName,
+        brandName,
         sellerCode,
         role,
         address,

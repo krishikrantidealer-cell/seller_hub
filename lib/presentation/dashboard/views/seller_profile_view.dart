@@ -70,6 +70,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
   // Edit Controllers
   late TextEditingController _companyNameController;
   late TextEditingController _tradeNameController;
+  late TextEditingController _brandNameController;
   late TextEditingController _firstNameController;
   late TextEditingController _lastNameController;
   late TextEditingController _contactPersonController;
@@ -114,6 +115,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
     final initLast = contactParts.length > 1 ? contactParts.sublist(1).join(' ') : '';
     _companyNameController = TextEditingController(text: _currentSeller.companyName);
     _tradeNameController = TextEditingController(text: _currentSeller.tradeName);
+    _brandNameController = TextEditingController(text: _currentSeller.brandName);
     _firstNameController = TextEditingController(text: initFirst);
     _lastNameController = TextEditingController(text: initLast);
     _contactPersonController = TextEditingController(text: _currentSeller.contactPerson);
@@ -153,6 +155,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
     _tabController.dispose();
     _companyNameController.dispose();
     _tradeNameController.dispose();
+    _brandNameController.dispose();
     _firstNameController.dispose();
     _lastNameController.dispose();
     _contactPersonController.dispose();
@@ -227,6 +230,8 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
 
       final payload = <String, dynamic>{
         'shopName': tradeName,
+        if (_brandNameController.text.trim().isNotEmpty)
+          'brandName': _brandNameController.text.trim(),
         'firstName': firstName,
         'lastName': lastName,
         'phoneNumber': finalPhone,
@@ -472,6 +477,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
 
     final updatePayload = <String, dynamic>{
       if (tradeName.isNotEmpty) 'shopName': tradeName,
+      'brandName': _brandNameController.text.trim(),
       if (firstName.isNotEmpty) 'firstName': firstName,
       if (lastName.isNotEmpty) 'lastName': lastName,
       if (finalEditPhone.length == 10) 'phoneNumber': finalEditPhone,
@@ -3177,6 +3183,15 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
             label: 'Shop / Trade Name *',
             hint: 'e.g. GreenField Agro Kendra',
             prefixIcon: Icons.store_outlined,
+            isDark: isDark,
+            borderColor: borderColor,
+          ),
+          const SizedBox(height: 14),
+          _buildCreateInput(
+            controller: _brandNameController,
+            label: 'Brand Name',
+            hint: 'e.g. Hi-Field, Bayer, EBS (auto-fills product brand)',
+            prefixIcon: Icons.verified_outlined,
             isDark: isDark,
             borderColor: borderColor,
           ),

@@ -662,7 +662,11 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     _onVariantFieldChanged();
   }
 
-  void _applySellerPricingModel(AdminUser? seller) {
+  void _applySellerPricingModel(AdminUser? seller, {bool autoFillBrand = false}) {
+    final sellerBrand = (seller?.brandName ?? '').trim();
+    if (sellerBrand.isNotEmpty && (autoFillBrand || _brandNameController.text.trim().isEmpty)) {
+      _brandNameController.text = sellerBrand;
+    }
     final isDealer = seller != null && seller.pricingModel == 'DEALER_COMMISSION';
     final isAssigningToDealer =
         !widget.isCreateMode && _currentProduct.sellerId.isEmpty && isDealer;
@@ -1939,7 +1943,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                             _selectedSellerId = picked.id;
                             _selectedSellerName = picked.displayName;
                             _vendorController.text = picked.displayName;
-                            _applySellerPricingModel(picked);
+                            _applySellerPricingModel(picked, autoFillBrand: true);
                           });
                         }
                       },

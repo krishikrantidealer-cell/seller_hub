@@ -1292,6 +1292,10 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
   }
 
   void _applySellerPricingModel(AdminUser? seller) {
+    final sellerBrand = (seller?.brandName ?? '').trim();
+    if (sellerBrand.isNotEmpty) {
+      _brandNameController.text = sellerBrand;
+    }
     final isDealer = seller != null && seller.pricingModel == 'DEALER_COMMISSION';
     _isMarketplace = !isDealer;
     _dealerCommission = isDealer ? seller.commissionPercentage : 0.0;

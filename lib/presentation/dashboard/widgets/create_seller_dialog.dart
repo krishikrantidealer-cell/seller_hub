@@ -27,6 +27,7 @@ class _CreateSellerDialogState extends State<CreateSellerDialog> {
   final _formKey = GlobalKey<FormState>();
 
   final _shopNameController = TextEditingController();
+  final _brandNameController = TextEditingController();
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -92,6 +93,7 @@ class _CreateSellerDialogState extends State<CreateSellerDialog> {
   @override
   void dispose() {
     _shopNameController.dispose();
+    _brandNameController.dispose();
     _firstNameController.dispose();
     _lastNameController.dispose();
     _phoneController.dispose();
@@ -118,6 +120,8 @@ class _CreateSellerDialogState extends State<CreateSellerDialog> {
 
     final payload = <String, dynamic>{
       'shopName': _shopNameController.text.trim(),
+      if (_brandNameController.text.trim().isNotEmpty)
+        'brandName': _brandNameController.text.trim(),
       'firstName': _firstNameController.text.trim(),
       'lastName': _lastNameController.text.trim(),
       'phoneNumber': _phoneController.text.trim(),
@@ -434,6 +438,22 @@ class _CreateSellerDialogState extends State<CreateSellerDialog> {
                             if (v.trim().length < 3) return 'Shop name must be at least 3 characters';
                             return null;
                           },
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Brand Name
+                        _buildFieldLabel('Brand Name', textPrimary),
+                        TextFormField(
+                          controller: _brandNameController,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: _inputDecoration(
+                            hint: 'e.g. Hi-Field, Bayer, EBS (auto-fills product brand)',
+                            icon: Icons.verified_outlined,
+                            isDark: isDark,
+                            borderColor: borderColor,
+                            cardBgColor: cardBgColor,
+                            textSecondary: textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 14),
 

@@ -2,9 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:seller_hub/core/di/injection_container.dart';
 import 'package:seller_hub/core/models/product.dart';
 import 'package:seller_hub/core/models/seller.dart';
 import 'package:seller_hub/core/router/route_names.dart';
+import 'package:seller_hub/logic/auth/auth_bloc.dart';
 import 'package:seller_hub/presentation/dashboard/widgets/pagination_footer.dart';
 import 'package:seller_hub/presentation/dashboard/widgets/product_mobile_card.dart';
 import 'package:seller_hub/presentation/dashboard/widgets/product_table_row.dart';
@@ -66,6 +68,44 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
   String _selectedCategoryFilter = 'All';
   String _selectedStockFilter = 'All Stock';
   String _selectedAvailabilityFilter = 'All Status';
+  bool _isSyncingMerchant = false;
+
+  Future<void> _syncToGoogleMerchant() async {
+    if (_isSyncingMerchant) return;
+    setState(() => _isSyncingMerchant = true);
+    try {
+      final resp = await InjectionContainer.instance.apiClient
+          .post('/api/v1/admin/products/merchant-sync');
+      if (!mounted) return;
+      final data = resp['data'] is Map ? Map<String, dynamic>.from(resp['data'] as Map) : const <String, dynamic>{};
+      final status = data['status']?.toString() ?? 'DONE';
+      final synced = data['syncedVariants'] ?? 0;
+      final deleted = data['deletedVariants'] ?? 0;
+      final failed = data['failedVariants'] ?? 0;
+      final lastError = data['lastError']?.toString();
+      final msg = lastError != null && lastError.isNotEmpty
+          ? 'Merchant Sync ($status): $synced synced, $failed failed • $lastError'
+          : 'Google Merchant Sync ($status): $synced synced, $deleted removed';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: failed == 0 ? const Color(0xFF059669) : const Color(0xFFD97706),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Google Merchant Sync failed: $e'),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSyncingMerchant = false);
+    }
+  }
 
   // Multi-Selection & Sorting State
   final Set<String> _selectedProductCodes = {};
@@ -1207,6 +1247,40 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
               ),
             ),
             const SizedBox(width: 8),
+
+            if (context.read<AuthBloc>().state.session?.isAdmin == true) ...[
+              Tooltip(
+                message: 'Sync all active products to Google Merchant Center',
+                child: SizedBox(
+                  height: 36,
+                  child: OutlinedButton.icon(
+                    onPressed: _isSyncingMerchant ? null : _syncToGoogleMerchant,
+                    icon: _isSyncingMerchant
+                        ? const SizedBox(
+                            width: 13,
+                            height: 13,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.cloud_sync_outlined, size: 15),
+                    label: Text(
+                      _isSyncingMerchant ? 'Syncing...' : 'Sync Merchant',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+                      backgroundColor: surfaceColor,
+                      side: BorderSide(color: borderColor),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
 
             // Add Product Button
             SizedBox(

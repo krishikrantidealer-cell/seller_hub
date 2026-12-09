@@ -10,15 +10,20 @@ class MarketingApiService {
   MarketingApiService({ApiClient? apiClient}) : _api = apiClient ?? ApiClient();
 
   Future<int> getLiveVisitors() async {
+    final data = await getLiveVisitorsDetails();
+    if (data['liveVisitors'] is num) {
+      return (data['liveVisitors'] as num).toInt();
+    }
+    return 0;
+  }
+
+  Future<Map<String, dynamic>> getLiveVisitorsDetails() async {
     final res = await _api.get(
       ApiEndpoints.adminMarketingLiveVisitors,
       requiresAuth: true,
     );
     final data = res['data'];
-    if (data is Map && data['liveVisitors'] is num) {
-      return (data['liveVisitors'] as num).toInt();
-    }
-    return 0;
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
   }
 
   Future<Map<String, dynamic>> getOverview({

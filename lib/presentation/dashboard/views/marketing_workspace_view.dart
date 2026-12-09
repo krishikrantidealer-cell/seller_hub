@@ -35,6 +35,15 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   String? _deliveryStatusFilter;
   String? _retryingDeliveryId;
 
+  List<Map<String, dynamic>> _orders = const [];
+  int _ordersTotal = 0;
+  int _ordersPage = 0;
+  static const int _ordersPageSize = 25;
+  bool _ordersLoading = false;
+  String? _ordersChannelFilter;
+  String _ordersQuery = '';
+  final TextEditingController _ordersSearchCtrl = TextEditingController();
+
   String? _campaignChannelFilter;
   String _campaignQuery = '';
   final TextEditingController _campaignSearchCtrl = TextEditingController();
@@ -43,7 +52,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 6, vsync: this);
+    _tabController = TabController(length: 7, vsync: this);
     _api = MarketingApiService(apiClient: InjectionContainer.instance.apiClient);
     _applyPreset('30d', reload: false);
     _loadAll();
@@ -53,6 +62,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   void dispose() {
     _tabController.dispose();
     _campaignSearchCtrl.dispose();
+    _ordersSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -142,6 +152,14 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           target: _deliveryTargetFilter,
           status: _deliveryStatusFilter,
         ),
+        _api.getOrders(
+          from: from,
+          to: to,
+          channel: _ordersChannelFilter,
+          query: _ordersQuery,
+          page: _ordersPage,
+          size: _ordersPageSize,
+        ),
       ]);
       if (!mounted) return;
       final delivRes = results[5] as Map<String, dynamic>;
@@ -154,6 +172,14 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               .map((e) => Map<String, dynamic>.from(e))
               .toList()
           : <Map<String, dynamic>>[];
+      final ordersRes = results[6] as Map<String, dynamic>;
+      final orderItems = (ordersRes['items'] is List)
+          ? (ordersRes['items'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+      final ordersTotal = (ordersRes['total'] as num?)?.toInt() ?? orderItems.length;
       setState(() {
         _overview = results[0] as Map<String, dynamic>;
         _channels = results[1] as List<Map<String, dynamic>>;
@@ -162,6 +188,8 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         _rules = results[4] as List<Map<String, dynamic>>;
         _deliveriesSummary = delivSummary;
         _deliveries = delivItems;
+        _orders = orderItems;
+        _ordersTotal = ordersTotal;
         _isLoading = false;
       });
     } catch (e) {
@@ -301,6 +329,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
             labelStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w800),
             tabs: const [
               Tab(icon: Icon(Icons.analytics_outlined, size: 16), text: 'Overview'),
+              Tab(icon: Icon(Icons.shopping_bag_outlined, size: 16), text: 'Orders'),
               Tab(icon: Icon(Icons.hub_outlined, size: 16), text: 'Channels'),
               Tab(icon: Icon(Icons.campaign_outlined, size: 16), text: 'Campaigns'),
               Tab(icon: Icon(Icons.web_outlined, size: 16), text: 'Landing Pages'),
@@ -334,6 +363,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               controller: _tabController,
               children: [
                 _buildOverviewTab(surface, border, textPrimary, textMuted),
+                _buildOrdersTab(surface, border, textPrimary, textMuted),
                 _buildChannelsTab(surface, border, textPrimary, textMuted),
                 _buildCampaignsTab(surface, border, textPrimary, textMuted),
                 _buildLandingPagesTab(surface, border, textPrimary, textMuted),
@@ -1143,6 +1173,495 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _reloadOrders({int? page}) async {
+    final targetPage = page ?? _ordersPage;
+    setState(() {
+      _ordersLoading = true;
+      _ordersPage = targetPage;
+    });
+    try {
+      final res = await _api.getOrders(
+        from: _fmtDate(_fromDate),
+        to: _fmtDate(_toDate),
+        channel: _ordersChannelFilter,
+        query: _ordersQuery,
+        page: targetPage,
+        size: _ordersPageSize,
+      );
+      if (!mounted) return;
+      final items = (res['items'] is List)
+          ? (res['items'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+      setState(() {
+        _orders = items;
+        _ordersTotal = (res['total'] as num?)?.toInt() ?? items.length;
+        _ordersLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _ordersLoading = false);
+    }
+  }
+
+  Widget _buildOrdersTab(Color surface, Color border, Color textPrimary, Color textMuted) {
+    final totalPages = (_ordersTotal / _ordersPageSize).ceil().clamp(1, 999999);
+    final channelOptions = <String>{
+      ..._channels.map((c) => c['channel']?.toString() ?? '').where((s) => s.isNotEmpty),
+      'Meta Ads',
+      'Google Ads',
+      'Organic Search',
+      'Direct',
+      'WhatsApp',
+      'Unattributed',
+    }.toList()
+      ..sort();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 260,
+                child: TextField(
+                  controller: _ordersSearchCtrl,
+                  onSubmitted: (v) {
+                    _ordersQuery = v.trim();
+                    _reloadOrders(page: 0);
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Search order #, customer, campaign, state...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 190,
+                child: DropdownButtonFormField<String?>(
+                  initialValue: _ordersChannelFilter,
+                  isDense: true,
+                  decoration: InputDecoration(
+                    labelText: 'Channel',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(value: null, child: Text('All Channels')),
+                    ...channelOptions.map((ch) => DropdownMenuItem<String?>(value: ch, child: Text(ch))),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _ordersChannelFilter = v);
+                    _reloadOrders(page: 0);
+                  },
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  _ordersQuery = _ordersSearchCtrl.text.trim();
+                  _reloadOrders(page: 0);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF059669),
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Apply'),
+              ),
+              Text(
+                '$_ordersTotal order${_ordersTotal == 1 ? '' : 's'} • Click any row for Shopify-style Attribution Details',
+                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textMuted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_ordersLoading)
+            const Expanded(child: Center(child: CircularProgressIndicator()))
+          else if (_orders.isEmpty)
+            Expanded(
+              child: Center(
+                child: Text(
+                  'No attributed orders found for the selected range & filters.',
+                  style: GoogleFonts.plusJakartaSans(color: textMuted),
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: SingleChildScrollView(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    showCheckboxColumn: false,
+                    headingTextStyle: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: textMuted,
+                    ),
+                    dataTextStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textPrimary),
+                    columns: const [
+                      DataColumn(label: Text('Order #')),
+                      DataColumn(label: Text('Customer')),
+                      DataColumn(label: Text('Date')),
+                      DataColumn(label: Text('Value'), numeric: true),
+                      DataColumn(label: Text('Status')),
+                      DataColumn(label: Text('Channel')),
+                      DataColumn(label: Text('Campaign')),
+                      DataColumn(label: Text('First -> Last Touch')),
+                      DataColumn(label: Text('Device')),
+                    ],
+                    rows: _orders.map((row) {
+                      final orderId = row['orderId']?.toString() ?? '';
+                      final orderNo = row['orderNumber']?.toString() ?? orderId;
+                      final cust = row['customerName']?.toString() ?? 'Customer';
+                      final placed = _fmtShortTimestamp(row['placedAt']?.toString());
+                      final val = (row['orderValue'] as num?)?.toDouble() ?? 0.0;
+                      final status = row['orderStatus']?.toString() ?? '';
+                      final payStatus = row['paymentStatus']?.toString() ?? '';
+                      final ch = row['channel']?.toString() ?? 'Unattributed';
+                      final camp = row['utmCampaign']?.toString() ?? '';
+                      final ft = row['firstTouchChannel']?.toString() ?? ch;
+                      final lt = row['lastTouchChannel']?.toString() ?? ch;
+                      final dev = row['deviceType']?.toString() ?? '';
+
+                      return DataRow(
+                        onSelectChanged: orderId.isEmpty
+                            ? null
+                            : (_) => _openOrderAttributionDrawer(
+                                  orderId: orderId,
+                                  orderNumber: orderNo,
+                                  surface: surface,
+                                  border: border,
+                                  textPrimary: textPrimary,
+                                  textMuted: textMuted,
+                                ),
+                        cells: [
+                          DataCell(Text(
+                            orderNo,
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)),
+                          )),
+                          DataCell(Text(cust)),
+                          DataCell(Text(placed)),
+                          DataCell(Text('₹${val.toStringAsFixed(0)}')),
+                          DataCell(Text('$status${payStatus.isNotEmpty ? ' • $payStatus' : ''}')),
+                          DataCell(Text(ch, style: const TextStyle(fontWeight: FontWeight.w700))),
+                          DataCell(Text(camp.isEmpty ? '—' : camp)),
+                          DataCell(Text(ft == lt ? ft : '$ft -> $lt')),
+                          DataCell(Text(dev.isEmpty ? '—' : dev)),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text(
+                'Page ${_ordersPage + 1} of $totalPages',
+                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textMuted),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                onPressed: _ordersPage > 0 && !_ordersLoading
+                    ? () => _reloadOrders(page: _ordersPage - 1)
+                    : null,
+                icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                label: const Text('Prev'),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton.icon(
+                onPressed: (_ordersPage + 1) < totalPages && !_ordersLoading
+                    ? () => _reloadOrders(page: _ordersPage + 1)
+                    : null,
+                icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                label: const Text('Next'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _fmtShortTimestamp(String? raw) {
+    if (raw == null || raw.isEmpty) return '—';
+    final dt = DateTime.tryParse(raw);
+    if (dt == null) return raw;
+    final local = dt.toLocal();
+    return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} '
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _openOrderAttributionDrawer({
+    required String orderId,
+    required String orderNumber,
+    required Color surface,
+    required Color border,
+    required Color textPrimary,
+    required Color textMuted,
+  }) async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close attribution drawer',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, _, _) {
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Material(
+            color: surface,
+            child: Container(
+              width: 560,
+              height: double.infinity,
+              decoration: BoxDecoration(
+                color: surface,
+                border: Border(left: BorderSide(color: border)),
+              ),
+              child: FutureBuilder<Map<String, dynamic>>(
+                future: _api.getOrderAttributionRaw(orderId),
+                builder: (context, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snap.hasError) {
+                    return Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Order #$orderNumber',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => Navigator.of(ctx).pop(),
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Text('Failed to load attribution: ${snap.error}',
+                              style: const TextStyle(color: Color(0xFFDC2626))),
+                        ],
+                      ),
+                    );
+                  }
+                  final data = snap.data ?? const <String, dynamic>{};
+                  final ft = data['firstTouch'] is Map
+                      ? Map<String, dynamic>.from(data['firstTouch'] as Map)
+                      : const <String, dynamic>{};
+                  final lt = data['lastTouch'] is Map
+                      ? Map<String, dynamic>.from(data['lastTouch'] as Map)
+                      : const <String, dynamic>{};
+                  final orderValue = (data['orderValue'] as num?)?.toDouble();
+
+                  Widget kvRow(String label, dynamic val) {
+                    final s = val == null ? '' : val.toString().trim();
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 150,
+                            child: Text(
+                              label,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: textMuted,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: SelectableText(
+                              s.isEmpty ? '—' : s,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  Widget section(String title, List<Widget> children) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ...children,
+                        ],
+                      ),
+                    );
+                  }
+
+                  String pickClickId(String key) {
+                    final l = lt[key]?.toString().trim() ?? '';
+                    if (l.isNotEmpty) return l;
+                    return ft[key]?.toString().trim() ?? '';
+                  }
+
+                  return Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
+                        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: border))),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Order #$orderNumber • Marketing Source',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Channel: ${data['channel'] ?? 'Unattributed'} • Days to convert: ${data['daysToConvert'] ?? 0}',
+                                    style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textMuted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              section('1. Order & Payment Summary', [
+                                kvRow('Order Number', data['orderNumber'] ?? orderNumber),
+                                kvRow('Customer', data['customerName']),
+                                kvRow('Order Value', orderValue != null ? '₹${orderValue.toStringAsFixed(2)}' : null),
+                                kvRow('Order Status', data['orderStatus']),
+                                kvRow('Payment Status', data['paymentStatus']),
+                                kvRow('Returning Customer', data['isReturningCustomer'] == true ? 'Yes' : 'No'),
+                              ]),
+                              section('2. First-Touch Attribution (90d)', [
+                                kvRow('Channel', ft['channel']),
+                                kvRow('utm_source', ft['utmSource']),
+                                kvRow('utm_medium', ft['utmMedium']),
+                                kvRow('utm_campaign', ft['utmCampaign']),
+                                kvRow('utm_content', ft['utmContent']),
+                                kvRow('utm_term', ft['utmTerm']),
+                                kvRow('utm_id', ft['utmId']),
+                              ]),
+                              section('3. Last-Touch Attribution (30d)', [
+                                kvRow('Channel', lt['channel']),
+                                kvRow('utm_source', lt['utmSource']),
+                                kvRow('utm_medium', lt['utmMedium']),
+                                kvRow('utm_campaign', lt['utmCampaign']),
+                                kvRow('utm_content', lt['utmContent']),
+                                kvRow('utm_term', lt['utmTerm']),
+                                kvRow('utm_id', lt['utmId']),
+                              ]),
+                              section('4. Advertising Click IDs', [
+                                kvRow('fbclid', pickClickId('fbclid')),
+                                kvRow('gclid', pickClickId('gclid')),
+                                kvRow('gbraid', pickClickId('gbraid')),
+                                kvRow('wbraid', pickClickId('wbraid')),
+                                kvRow('srsltid', pickClickId('srsltid')),
+                                kvRow('msclkid', pickClickId('msclkid')),
+                                kvRow('fbp', pickClickId('fbp')),
+                                kvRow('fbc', pickClickId('fbc')),
+                                kvRow('gaClientId', pickClickId('gaClientId')),
+                              ]),
+                              section('5. Landing Page & Referrer', [
+                                kvRow('First Landing Page', ft['landingPageUrl']),
+                                kvRow('First Referrer', ft['referrerUrl']),
+                                kvRow('Last Landing Page', lt['landingPageUrl']),
+                                kvRow('Last Referrer', lt['referrerUrl']),
+                              ]),
+                              section('6. Device, Browser & Location', [
+                                kvRow('Device Type', data['deviceType']),
+                                kvRow('Browser', data['browser']),
+                                kvRow('In-App Browser', data['inAppBrowser']),
+                                kvRow('State', data['state']),
+                                kvRow('Pincode', data['pincode']),
+                                if (data.containsKey('ipAddress')) kvRow('IP Address (Admin)', data['ipAddress']),
+                              ]),
+                              section('7. Conversion Timeline', [
+                                kvRow('First Visit', _fmtShortTimestamp(data['firstVisitAt']?.toString())),
+                                kvRow('Last Visit', _fmtShortTimestamp(data['lastVisitAt']?.toString())),
+                                kvRow('Order Placed', _fmtShortTimestamp((data['orderAt'] ?? data['placedAt'])?.toString())),
+                                kvRow('Days to Convert', data['daysToConvert']),
+                              ]),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (ctx, anim, _, child) {
+        return SlideTransition(
+          position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(
+            CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
+          ),
+          child: child,
+        );
+      },
     );
   }
 }

@@ -26,6 +26,48 @@ class MarketingApiService {
     return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
   }
 
+  Future<Map<String, dynamic>> getOrders({
+    required String from,
+    required String to,
+    String? channel,
+    String? campaign,
+    String? query,
+    int page = 0,
+    int size = 25,
+  }) async {
+    final params = <String, dynamic>{
+      'from': from,
+      'to': to,
+      'page': page,
+      'size': size,
+    };
+    if (channel != null && channel.trim().isNotEmpty) {
+      params['channel'] = channel.trim();
+    }
+    if (campaign != null && campaign.trim().isNotEmpty) {
+      params['campaign'] = campaign.trim();
+    }
+    if (query != null && query.trim().isNotEmpty) {
+      params['q'] = query.trim();
+    }
+    final res = await _api.get(
+      ApiEndpoints.adminMarketingOrders,
+      queryParameters: params,
+      requiresAuth: true,
+    );
+    final data = res['data'];
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> getOrderAttributionRaw(String orderId) async {
+    final res = await _api.get(
+      ApiEndpoints.adminMarketingOrderAttribution(orderId),
+      requiresAuth: true,
+    );
+    final data = res['data'];
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> getDeliveries({
     String? target,
     String? status,

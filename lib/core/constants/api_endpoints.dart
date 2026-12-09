@@ -125,6 +125,7 @@ class ApiEndpoints {
   static const String adminMarketingChannels = '/api/v1/admin/marketing/channels';
   static const String adminMarketingCampaigns = '/api/v1/admin/marketing/campaigns';
   static const String adminMarketingLandingPages = '/api/v1/admin/marketing/landing-pages';
+  static const String adminMarketingOrders = '/api/v1/admin/marketing/orders';
   static String adminMarketingOrderAttribution(String orderId) =>
       '/api/v1/admin/marketing/orders/$orderId/attribution';
   static String adminMarketingLeadAttribution(String leadType, String leadId) =>

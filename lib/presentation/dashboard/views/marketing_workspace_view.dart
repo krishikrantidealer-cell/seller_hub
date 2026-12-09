@@ -381,7 +381,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               kpiCard('Visitors (Tracked)', '${_int(current['visitors'])}', previous.isNotEmpty ? '${_int(previous['visitors'])}' : null, textPrimary),
               kpiCard('Average Order Value', _fmtCurrency(current['aov']), previous.isNotEmpty ? _fmtCurrency(previous['aov']) : null, const Color(0xFF0284C7)),
               kpiCard('Order Conversion Rate', _fmtPct(current['conversionRate']), previous.isNotEmpty ? _fmtPct(previous['conversionRate']) : null, const Color(0xFF059669)),
-              kpiCard('Lead-to-Order Rate', _fmtPct(current['leadToOrderRate']), previous.isNotEmpty ? _fmtPct(previous['leadToOrderRate']) : null, const Color(0xFF7C3AED)),
               kpiCard('New vs Returning', '${_int(current['firstTimeCustomers'])} / ${_int(current['returningCustomers'])}', null, textPrimary),
             ],
           ),

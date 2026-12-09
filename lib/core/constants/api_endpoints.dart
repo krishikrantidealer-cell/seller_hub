@@ -121,6 +121,7 @@ class ApiEndpoints {
 
   /// Marketing Attribution & Intelligence
   static const String adminMarketingOverview = '/api/v1/admin/marketing/overview';
+  static const String adminMarketingLiveVisitors = '/api/v1/admin/marketing/live-visitors';
   static const String adminMarketingChannels = '/api/v1/admin/marketing/channels';
   static const String adminMarketingCampaigns = '/api/v1/admin/marketing/campaigns';
   static const String adminMarketingLandingPages = '/api/v1/admin/marketing/landing-pages';

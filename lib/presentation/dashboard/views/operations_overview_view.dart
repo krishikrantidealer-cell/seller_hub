@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:seller_hub/core/models/order.dart';
 import 'package:seller_hub/core/models/product.dart';
 import 'package:seller_hub/core/models/seller.dart';
+import 'package:seller_hub/data/services/marketing_api_service.dart';
 
 enum _DashboardDateFilter {
   today('Today'),
@@ -50,6 +52,33 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
   int? _hoveredBarIdx;
   _DashboardDateFilter _dateFilter = _DashboardDateFilter.today;
   DateTimeRange? _customRange;
+  final MarketingApiService _marketingApi = MarketingApiService();
+  int? _liveWebsiteUsers;
+  Timer? _liveUsersTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchLiveWebsiteUsers();
+    _liveUsersTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _fetchLiveWebsiteUsers(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _liveUsersTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _fetchLiveWebsiteUsers() async {
+    try {
+      final count = await _marketingApi.getLiveVisitors();
+      if (!mounted) return;
+      setState(() => _liveWebsiteUsers = count);
+    } catch (_) {}
+  }
 
   bool _matchesDateFilter(DateTime orderDate, DateTime today) {
     final od = DateTime(orderDate.year, orderDate.month, orderDate.day);
@@ -592,6 +621,44 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
               fontSize: 13,
               fontWeight: FontWeight.w800,
               color: isDark ? Colors.white : const Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Tooltip(
+            message: 'Active visitors on ebskrishidukaan.com in the last 5 minutes (auto-refreshes every 30s)',
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF059669).withValues(alpha: isDark ? 0.18 : 0.10),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: const Color(0xFF059669).withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF10B981),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _liveWebsiteUsers == null
+                        ? 'Live Website: --'
+                        : '$_liveWebsiteUsers Live on Website',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 12),

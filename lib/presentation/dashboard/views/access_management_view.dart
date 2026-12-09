@@ -592,28 +592,6 @@ class _AccessManagementViewState extends State<AccessManagementView> {
     }
   }
 
-  Future<void> _resetPassword(Map<String, dynamic> agent) async {
-    try {
-      final api = context.read<OrderBloc>().apiClient;
-      final res = await api.patch(
-        ApiEndpoints.adminSalesAgentStatus(agent['id'].toString()),
-        body: {'resetPassword': true},
-        requiresAuth: true,
-      );
-      final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : const {};
-      final pwd = data['generatedPassword']?.toString() ?? '';
-      if (pwd.isNotEmpty && mounted) {
-        await _showCredentialsDialog(agent['email']?.toString() ?? '', pwd);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to reset password: $e')),
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -856,11 +834,6 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                             label: const Text('Permissions'),
                           ),
                           OutlinedButton.icon(
-                            onPressed: () => _resetPassword(agent),
-                            icon: const Icon(Icons.key_rounded, size: 15),
-                            label: const Text('Reset Pass'),
-                          ),
-                          OutlinedButton.icon(
                             onPressed: () => _toggleBlock(agent),
                             icon: Icon(
                               isBlocked ? Icons.lock_open_rounded : Icons.block_rounded,
@@ -885,6 +858,8 @@ class _AccessManagementViewState extends State<AccessManagementView> {
     final firstCtrl = TextEditingController(text: agent['firstName']?.toString() ?? '');
     final lastCtrl = TextEditingController(text: agent['lastName']?.toString() ?? '');
     final phoneCtrl = TextEditingController(text: agent['phoneNumber']?.toString() ?? '');
+    final passwordCtrl = TextEditingController();
+    bool obscurePassword = true;
     String selectedRole = (agent['role']?.toString() == 'ROLE_MARKETING' || agent['role']?.toString() == 'MARKETING')
         ? 'ROLE_MARKETING'
         : 'ROLE_SALES_AGENT';
@@ -999,6 +974,24 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                                 border: OutlineInputBorder(),
                               ),
                             ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: passwordCtrl,
+                              obscureText: obscurePassword,
+                              decoration: InputDecoration(
+                                labelText: 'New Password (Optional)',
+                                hintText: 'Leave blank to keep existing password (min 6 chars)',
+                                isDense: true,
+                                border: const OutlineInputBorder(),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                    size: 18,
+                                  ),
+                                  onPressed: () => setDialogState(() => obscurePassword = !obscurePassword),
+                                ),
+                              ),
+                            ),
                             const SizedBox(height: 14),
                             Text(
                               'ASSIGNED TABS & PERMISSIONS',
@@ -1058,6 +1051,11 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                                     setDialogState(() => dialogError = 'First name is required.');
                                     return;
                                   }
+                                  final newPwd = passwordCtrl.text.trim();
+                                  if (newPwd.isNotEmpty && newPwd.length < 6) {
+                                    setDialogState(() => dialogError = 'Password must be at least 6 characters.');
+                                    return;
+                                  }
                                   setDialogState(() {
                                     submitting = true;
                                     dialogError = null;
@@ -1072,6 +1070,7 @@ class _AccessManagementViewState extends State<AccessManagementView> {
                                         'phoneNumber': phoneCtrl.text.trim(),
                                         'role': selectedRole,
                                         'permissions': selectedPerms.toList(),
+                                        if (newPwd.isNotEmpty) 'password': newPwd,
                                       },
                                       requiresAuth: true,
                                     );

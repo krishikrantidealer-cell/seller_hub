@@ -55,6 +55,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
   DateTimeRange? _customRange;
   final MarketingApiService _marketingApi = MarketingApiService();
   int? _liveWebsiteUsers;
+  bool _showLiveVisitorsScreen = false;
   Timer? _liveUsersTimer;
   StreamSubscription<int>? _liveUsersWsSub;
 
@@ -88,13 +89,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
   }
 
   void _openLiveVisitorsDialog({required bool isDark}) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => _LiveVisitorsDialog(
-        marketingApi: _marketingApi,
-        isDark: isDark,
-      ),
-    );
+    setState(() => _showLiveVisitorsScreen = true);
   }
 
   bool _matchesDateFilter(DateTime orderDate, DateTime today) {
@@ -226,6 +221,13 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_showLiveVisitorsScreen) {
+      return _LiveVisitorsScreen(
+        marketingApi: _marketingApi,
+        isDark: isDark,
+        onBack: () => setState(() => _showLiveVisitorsScreen = false),
+      );
+    }
     final surfaceColor = isDark ? const Color(0xFF161E2E) : Colors.white;
     final softWhite = isDark ? const Color(0xFF111827) : const Color(0xFFFAFBFD);
     final insetSurface = isDark ? const Color(0xFF0F172A) : const Color(0xFFF4F7FB);
@@ -1517,20 +1519,22 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
   }
 }
 
-class _LiveVisitorsDialog extends StatefulWidget {
+class _LiveVisitorsScreen extends StatefulWidget {
   final MarketingApiService marketingApi;
   final bool isDark;
+  final VoidCallback onBack;
 
-  const _LiveVisitorsDialog({
+  const _LiveVisitorsScreen({
     required this.marketingApi,
     required this.isDark,
+    required this.onBack,
   });
 
   @override
-  State<_LiveVisitorsDialog> createState() => _LiveVisitorsDialogState();
+  State<_LiveVisitorsScreen> createState() => _LiveVisitorsScreenState();
 }
 
-class _LiveVisitorsDialogState extends State<_LiveVisitorsDialog> {
+class _LiveVisitorsScreenState extends State<_LiveVisitorsScreen> {
   Map<String, dynamic>? _data;
   bool _loading = true;
   bool _refreshing = false;
@@ -1604,218 +1608,261 @@ class _LiveVisitorsDialogState extends State<_LiveVisitorsDialog> {
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
-    final bg = isDark ? const Color(0xFF0F172A) : Colors.white;
-    final cardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
-    final border = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final surface = isDark ? const Color(0xFF161E2E) : Colors.white;
+    final cardBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final border = isDark ? const Color(0xFF1F2937) : const Color(0xFFE2E8F0);
     final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
     final textMuted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final liveCount = (_data?['liveVisitors'] as num?)?.toInt() ?? 0;
 
-    return Dialog(
-      backgroundColor: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: border),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 620),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF10B981),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _loading && _data == null
-                              ? 'Live Website Visitors'
-                              : '$liveCount Live on Website',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: textPrimary,
-                          ),
-                        ),
-                        Text(
-                          'Active on ebskrishidukaan.com in last 90s • Real-time WebSocket',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            color: textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_refreshing)
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else
-                    IconButton(
-                      tooltip: 'Refresh',
-                      onPressed: () => _load(silent: true),
-                      icon: Icon(Icons.refresh_rounded, size: 18, color: textMuted),
-                    ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, size: 18, color: textMuted),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Divider(height: 1, color: border),
-              const SizedBox(height: 12),
-              Expanded(
-                child: _buildBody(
-                  isDark: isDark,
-                  cardBg: cardBg,
-                  border: border,
-                  textPrimary: textPrimary,
-                  textMuted: textMuted,
+              OutlinedButton.icon(
+                onPressed: widget.onBack,
+                icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                label: Text(
+                  'Back to Overview',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: textPrimary,
+                  side: BorderSide(color: border),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
               ),
+              const SizedBox(width: 14),
+              Container(
+                width: 10,
+                height: 10,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF10B981),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _loading && _data == null
+                          ? 'Live Website Visitors'
+                          : '$liveCount Live on Website',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Active right now on ebskrishidukaan.com (30s heartbeat while browsing • Instant WebSocket)',
+                      style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              if (_refreshing)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF059669)),
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: () => _load(silent: true),
+                  icon: const Icon(Icons.refresh_rounded, size: 15),
+                  label: const Text('Refresh'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: textPrimary,
+                    side: BorderSide(color: border),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                ),
             ],
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        _buildBody(
+          isDark: isDark,
+          surface: surface,
+          cardBg: cardBg,
+          border: border,
+          textPrimary: textPrimary,
+          textMuted: textMuted,
+        ),
+        const SizedBox(height: 20),
+      ],
     );
   }
 
   Widget _buildBody({
     required bool isDark,
+    required Color surface,
     required Color cardBg,
     required Color border,
     required Color textPrimary,
     required Color textMuted,
   }) {
     if (_loading && _data == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(color: Color(0xFF059669)),
-            const SizedBox(height: 12),
-            Text(
-              'Loading live visitors...',
-              style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textMuted),
-            ),
-          ],
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 64),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(color: Color(0xFF059669)),
+              const SizedBox(height: 14),
+              Text(
+                'Loading live website visitors...',
+                style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: textMuted),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     if (_error != null && _data == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off_rounded, size: 32, color: Color(0xFFDC2626)),
-            const SizedBox(height: 10),
-            Text(
-              _error!,
-              style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textPrimary),
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton.icon(
-              onPressed: () => _load(),
-              icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: const Text('Retry'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF059669),
-                foregroundColor: Colors.white,
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 56),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded, size: 34, color: Color(0xFFDC2626)),
+              const SizedBox(height: 10),
+              Text(_error!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textPrimary)),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                onPressed: () => _load(),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Retry'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF059669),
+                  foregroundColor: Colors.white,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
 
     final byChannel = _listOfMaps('byChannel');
     final byDevice = _listOfMaps('byDevice');
+    final byLocation = _listOfMaps('byLocation');
     final topPages = _listOfMaps('topPages');
     final sessions = _listOfMaps('sessions');
 
     if (sessions.isEmpty) {
-      return Center(
-        child: Text(
-          'No active visitors on ebskrishidukaan.com right now.',
-          style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textMuted),
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 56),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Center(
+          child: Text(
+            'No active visitors on ebskrishidukaan.com right now.',
+            style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: textMuted),
+          ),
         ),
       );
     }
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (byChannel.isNotEmpty || byDevice.isNotEmpty)
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            if (byLocation.isNotEmpty)
+              _buildBreakdownCard(
+                title: 'BY LOCATION',
+                items: byLocation.map((e) => '${e['location']}: ${e['count']}').toList(),
+                accent: const Color(0xFF7C3AED),
+                surface: surface,
+                border: border,
+                textPrimary: textPrimary,
+                textMuted: textMuted,
+              ),
+            if (byChannel.isNotEmpty)
+              _buildBreakdownCard(
+                title: 'BY CHANNEL',
+                items: byChannel.map((e) => '${e['channel']}: ${e['count']}').toList(),
+                accent: const Color(0xFF059669),
+                surface: surface,
+                border: border,
+                textPrimary: textPrimary,
+                textMuted: textMuted,
+              ),
+            if (byDevice.isNotEmpty)
+              _buildBreakdownCard(
+                title: 'BY DEVICE',
+                items: byDevice.map((e) => '${e['deviceType']}: ${e['count']}').toList(),
+                accent: const Color(0xFF2563EB),
+                surface: surface,
+                border: border,
+                textPrimary: textPrimary,
+                textMuted: textMuted,
+              ),
+          ],
+        ),
+        if (topPages.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (byChannel.isNotEmpty)
-                  _buildBreakdownCard(
-                    title: 'BY CHANNEL',
-                    items: byChannel
-                        .map((e) => '${e['channel']}: ${e['count']}')
-                        .toList(),
-                    accent: const Color(0xFF059669),
-                    cardBg: cardBg,
-                    border: border,
-                    textPrimary: textPrimary,
-                    textMuted: textMuted,
+                Text(
+                  'TOP ACTIVE PAGES',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: textMuted,
                   ),
-                if (byDevice.isNotEmpty)
-                  _buildBreakdownCard(
-                    title: 'BY DEVICE',
-                    items: byDevice
-                        .map((e) => '${e['deviceType']}: ${e['count']}')
-                        .toList(),
-                    accent: const Color(0xFF2563EB),
-                    cardBg: cardBg,
-                    border: border,
-                    textPrimary: textPrimary,
-                    textMuted: textMuted,
-                  ),
-              ],
-            ),
-          if (topPages.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              'TOP ACTIVE PAGES',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: textMuted,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: border),
-              ),
-              child: Column(
-                children: topPages.take(5).map((p) {
-                  return Padding(
+                ),
+                const SizedBox(height: 8),
+                ...topPages.take(8).map((p) {
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 6),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: border),
+                    ),
                     child: Row(
                       children: [
                         Icon(Icons.link_rounded, size: 14, color: textMuted),
@@ -1826,7 +1873,7 @@ class _LiveVisitorsDialogState extends State<_LiveVisitorsDialog> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               color: textPrimary,
                             ),
@@ -1835,7 +1882,7 @@ class _LiveVisitorsDialogState extends State<_LiveVisitorsDialog> {
                         Text(
                           '${p['count']} live',
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w800,
                             color: const Color(0xFF059669),
                           ),
@@ -1843,99 +1890,114 @@ class _LiveVisitorsDialogState extends State<_LiveVisitorsDialog> {
                       ],
                     ),
                   );
-                }).toList(),
-              ),
-            ),
-          ],
-          const SizedBox(height: 14),
-          Text(
-            'ACTIVE SESSIONS (${sessions.length})',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: textMuted,
+                }),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          ...sessions.map((s) {
-            final channel = '${s['channel'] ?? 'Direct'}';
-            final page = '${s['currentPage'] ?? '/'}';
-            final device = '${s['deviceType'] ?? 'Unknown'}';
-            final inApp = '${s['inAppBrowser'] ?? ''}';
-            final campaign = '${s['utmCampaign'] ?? ''}';
-            final seen = _relativeSeen('${s['lastSeenAt'] ?? ''}');
-            final metaParts = [
-              device,
-              if (inApp.isNotEmpty) inApp,
-              if (campaign.isNotEmpty) 'Campaign: $campaign',
-            ];
-            return Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: border),
+        ],
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'ACTIVE SESSIONS (${sessions.length})',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: textMuted,
+                ),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF059669).withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      channel,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
-                      ),
-                    ),
+              const SizedBox(height: 8),
+              ...sessions.map((s) {
+                final channel = '${s['channel'] ?? 'Direct'}';
+                final page = '${s['currentPage'] ?? '/'}';
+                final location = '${s['location'] ?? 'Unknown'}';
+                final device = '${s['deviceType'] ?? 'Unknown'}';
+                final inApp = '${s['inAppBrowser'] ?? ''}';
+                final campaign = '${s['utmCampaign'] ?? ''}';
+                final seen = _relativeSeen('${s['lastSeenAt'] ?? ''}');
+                final metaParts = [
+                  location,
+                  device,
+                  if (inApp.isNotEmpty) inApp,
+                  if (campaign.isNotEmpty) 'Campaign: $campaign',
+                ];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 7),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: border),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          page,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: textPrimary,
-                          ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF059669).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(6),
                         ),
-                        Text(
-                          metaParts.join(' • '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        child: Text(
+                          channel,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11,
-                            color: textMuted,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              page,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: textPrimary,
+                              ),
+                            ),
+                            Text(
+                              metaParts.join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                color: textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        seen,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: textMuted,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    seen,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -1943,16 +2005,16 @@ class _LiveVisitorsDialogState extends State<_LiveVisitorsDialog> {
     required String title,
     required List<String> items,
     required Color accent,
-    required Color cardBg,
+    required Color surface,
     required Color border,
     required Color textPrimary,
     required Color textMuted,
   }) {
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(10),
+        color: surface,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: border),
       ),
       child: Column(
@@ -1966,13 +2028,13 @@ class _LiveVisitorsDialogState extends State<_LiveVisitorsDialog> {
               color: textMuted,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: items.map((label) {
               return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
@@ -1980,7 +2042,7 @@ class _LiveVisitorsDialogState extends State<_LiveVisitorsDialog> {
                 child: Text(
                   label,
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: textPrimary,
                   ),

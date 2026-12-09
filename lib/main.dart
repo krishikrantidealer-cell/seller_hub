@@ -127,6 +127,9 @@ class SellerHubApp extends StatelessWidget {
                 FlutterQuillLocalizations.delegate,
               ],
               routerConfig: AppRouter.router,
+              builder: (context, child) => SelectionArea(
+                child: child ?? const SizedBox.shrink(),
+              ),
               theme: AppTheme.createTheme(
                 palette: themeState.currentPalette,
                 isDark: false,

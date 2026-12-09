@@ -61,7 +61,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
     super.initState();
     _fetchLiveWebsiteUsers();
     _liveUsersTimer = Timer.periodic(
-      const Duration(seconds: 30),
+      const Duration(seconds: 10),
       (_) => _fetchLiveWebsiteUsers(),
     );
   }
@@ -625,7 +625,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
           ),
           const SizedBox(width: 10),
           Tooltip(
-            message: 'Active visitors on ebskrishidukaan.com in the last 5 minutes (auto-refreshes every 30s)',
+            message: 'Active visitors on ebskrishidukaan.com (auto-refreshes every 10s)',
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(

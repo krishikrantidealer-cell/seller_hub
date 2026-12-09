@@ -29,6 +29,11 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   List<Map<String, dynamic>> _campaigns = const [];
   List<Map<String, dynamic>> _landingPages = const [];
   List<Map<String, dynamic>> _rules = const [];
+  Map<String, dynamic> _deliveriesSummary = const {};
+  List<Map<String, dynamic>> _deliveries = const [];
+  String? _deliveryTargetFilter;
+  String? _deliveryStatusFilter;
+  String? _retryingDeliveryId;
 
   String? _campaignChannelFilter;
   String _campaignQuery = '';
@@ -38,7 +43,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _api = MarketingApiService(apiClient: InjectionContainer.instance.apiClient);
     _applyPreset('30d', reload: false);
     _loadAll();
@@ -133,14 +138,30 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         ),
         _api.getLandingPages(from: from, to: to),
         _api.getRules(),
+        _api.getDeliveries(
+          target: _deliveryTargetFilter,
+          status: _deliveryStatusFilter,
+        ),
       ]);
       if (!mounted) return;
+      final delivRes = results[5] as Map<String, dynamic>;
+      final delivSummary = delivRes['summary'] is Map
+          ? Map<String, dynamic>.from(delivRes['summary'] as Map)
+          : <String, dynamic>{};
+      final delivItems = (delivRes['items'] is List)
+          ? (delivRes['items'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
       setState(() {
         _overview = results[0] as Map<String, dynamic>;
         _channels = results[1] as List<Map<String, dynamic>>;
         _campaigns = results[2] as List<Map<String, dynamic>>;
         _landingPages = results[3] as List<Map<String, dynamic>>;
         _rules = results[4] as List<Map<String, dynamic>>;
+        _deliveriesSummary = delivSummary;
+        _deliveries = delivItems;
         _isLoading = false;
       });
     } catch (e) {
@@ -284,6 +305,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               Tab(icon: Icon(Icons.campaign_outlined, size: 16), text: 'Campaigns'),
               Tab(icon: Icon(Icons.web_outlined, size: 16), text: 'Landing Pages'),
               Tab(icon: Icon(Icons.tune_rounded, size: 16), text: 'Reports & Rules'),
+              Tab(icon: Icon(Icons.sync_alt_rounded, size: 16), text: 'Webhooks & CAPI'),
             ],
           ),
         ),
@@ -323,6 +345,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                   canExport: canExport,
                   canManageRules: canManageRules,
                 ),
+                _buildDeliveriesTab(surface, border, textPrimary, textMuted),
               ],
             ),
           ),
@@ -860,5 +883,266 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       ),
     );
     if (saved == true) _loadAll();
+  }
+
+  Future<void> _reloadDeliveries() async {
+    try {
+      final delivRes = await _api.getDeliveries(
+        target: _deliveryTargetFilter,
+        status: _deliveryStatusFilter,
+      );
+      if (!mounted) return;
+      setState(() {
+        _deliveriesSummary = delivRes['summary'] is Map
+            ? Map<String, dynamic>.from(delivRes['summary'] as Map)
+            : <String, dynamic>{};
+        _deliveries = (delivRes['items'] is List)
+            ? (delivRes['items'] as List)
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList()
+            : <Map<String, dynamic>>[];
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _retryDelivery(String id) async {
+    setState(() => _retryingDeliveryId = id);
+    try {
+      final updated = await _api.retryDelivery(id);
+      if (!mounted) return;
+      await _reloadDeliveries();
+      if (!mounted) return;
+      final st = updated['status']?.toString() ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            st == 'SENT'
+                ? 'Delivery succeeded!'
+                : 'Retry finished with status: $st',
+          ),
+          backgroundColor:
+              st == 'SENT' ? const Color(0xFF059669) : const Color(0xFFD97706),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Retry failed: $e'),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _retryingDeliveryId = null);
+    }
+  }
+
+  Widget _buildDeliveriesTab(
+      Color surface, Color border, Color textPrimary, Color textMuted) {
+    final total = _int(_deliveriesSummary['total']);
+    final sent = _int(_deliveriesSummary['sent']);
+    final pendingRetry = _int(_deliveriesSummary['pendingRetry']);
+    final deadLetter = _int(_deliveriesSummary['deadLetter']);
+    final skipped = _int(_deliveriesSummary['skipped']);
+
+    Widget statPill(String label, int val, Color color) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11, fontWeight: FontWeight.w600, color: textMuted)),
+            const SizedBox(height: 4),
+            Text('$val',
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 18, fontWeight: FontWeight.w800, color: color)),
+          ],
+        ),
+      );
+    }
+
+    Color statusColor(String status) {
+      switch (status.toUpperCase()) {
+        case 'SENT':
+          return const Color(0xFF059669);
+        case 'FAILED':
+          return const Color(0xFFDC2626);
+        case 'SKIPPED':
+          return const Color(0xFFD97706);
+        default:
+          return textMuted;
+      }
+    }
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              statPill('Total Events', total, textPrimary),
+              statPill('Sent (OK)', sent, const Color(0xFF059669)),
+              statPill('Pending Retry', pendingRetry, const Color(0xFFD97706)),
+              statPill('Dead-Letter (>=5)', deadLetter, const Color(0xFFDC2626)),
+              statPill('Skipped', skipped, textMuted),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Outgoing Conversion Deliveries (Meta CAPI & GA4 MP)',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: textPrimary,
+                      ),
+                    ),
+                    DropdownButton<String?>(
+                      value: _deliveryTargetFilter,
+                      hint: const Text('Target: All'),
+                      items: const [
+                        DropdownMenuItem(value: null, child: Text('Target: All')),
+                        DropdownMenuItem(value: 'META_CAPI', child: Text('META_CAPI')),
+                        DropdownMenuItem(value: 'GA4_MP', child: Text('GA4_MP')),
+                      ],
+                      onChanged: (v) {
+                        setState(() => _deliveryTargetFilter = v);
+                        _reloadDeliveries();
+                      },
+                    ),
+                    DropdownButton<String?>(
+                      value: _deliveryStatusFilter,
+                      hint: const Text('Status: All'),
+                      items: const [
+                        DropdownMenuItem(value: null, child: Text('Status: All')),
+                        DropdownMenuItem(value: 'SENT', child: Text('SENT')),
+                        DropdownMenuItem(value: 'FAILED', child: Text('FAILED')),
+                        DropdownMenuItem(value: 'SKIPPED', child: Text('SKIPPED')),
+                      ],
+                      onChanged: (v) {
+                        setState(() => _deliveryStatusFilter = v);
+                        _reloadDeliveries();
+                      },
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _reloadDeliveries,
+                      icon: const Icon(Icons.refresh_rounded, size: 15),
+                      label: const Text('Refresh'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_deliveries.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Text(
+                        'No conversion delivery logs yet. Logs appear here automatically when orders trigger Meta CAPI or GA4 MP.',
+                        style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textMuted),
+                      ),
+                    ),
+                  )
+                else
+                  ..._deliveries.map((d) {
+                    final id = d['id']?.toString() ?? '';
+                    final target = d['target']?.toString() ?? '';
+                    final evName = d['eventName']?.toString() ?? '';
+                    final evId = d['eventId']?.toString() ?? '';
+                    final st = d['status']?.toString() ?? '';
+                    final attempts = _int(d['attempts']);
+                    final httpCode = d['lastHttpStatus'];
+                    final err = d['lastError']?.toString() ?? '';
+                    final canRetry = d['canRetry'] == true;
+                    final isRetrying = _retryingDeliveryId == id;
+                    final col = statusColor(st);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: border),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: col.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              st,
+                              style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11, fontWeight: FontWeight.w800, color: col),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$target • $evName ($evId)',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  'Attempts: $attempts${httpCode != null ? ' • HTTP $httpCode' : ''}${err.isNotEmpty ? ' • $err' : ''}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (canRetry)
+                            OutlinedButton.icon(
+                              onPressed: isRetrying ? null : () => _retryDelivery(id),
+                              icon: isRetrying
+                                  ? const SizedBox(
+                                      width: 13,
+                                      height: 13,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.replay_rounded, size: 15),
+                              label: Text(isRetrying ? 'Retrying...' : 'Retry'),
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

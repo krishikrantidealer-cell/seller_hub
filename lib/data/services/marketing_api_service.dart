@@ -26,6 +26,32 @@ class MarketingApiService {
     return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
   }
 
+  Future<Map<String, dynamic>> getDeliveries({
+    String? target,
+    String? status,
+  }) async {
+    final qp = <String, dynamic>{};
+    if (target != null && target.isNotEmpty) qp['target'] = target;
+    if (status != null && status.isNotEmpty) qp['status'] = status;
+    final res = await _api.get(
+      ApiEndpoints.adminMarketingDeliveries,
+      queryParameters: qp.isEmpty ? null : qp,
+      requiresAuth: true,
+    );
+    final data = res['data'];
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> retryDelivery(String id) async {
+    final res = await _api.post(
+      ApiEndpoints.adminMarketingRetryDelivery(id),
+      body: const {},
+      requiresAuth: true,
+    );
+    final data = res['data'];
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> getOverview({
     required String from,
     required String to,

@@ -132,6 +132,9 @@ class ApiEndpoints {
   static const String adminMarketingExportCsv = '/api/v1/admin/marketing/export.csv';
   static const String adminMarketingRules = '/api/v1/admin/marketing/rules';
   static String adminMarketingRuleById(String id) => '/api/v1/admin/marketing/rules/$id';
+  static const String adminMarketingDeliveries = '/api/v1/admin/marketing/deliveries';
+  static String adminMarketingRetryDelivery(String id) =>
+      '/api/v1/admin/marketing/deliveries/$id/retry';
 
   /// Locations (Indian States, Cities & PIN Code Lookup)
   static const String indiaStates = '/api/v1/locations/india/states';

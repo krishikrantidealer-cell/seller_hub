@@ -942,16 +942,92 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
           const SizedBox(height: 10),
           if (orders.isEmpty)
             Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(color: insetSurface, borderRadius: BorderRadius.circular(8)),
-              child: Center(
-                child: Text(
-                  'No orders yet.',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+              decoration: BoxDecoration(
+                color: insetSurface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: borderColor.withValues(alpha: 0.7)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF059669).withValues(alpha: isDark ? 0.16 : 0.10),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFF059669).withValues(alpha: 0.30),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.verified_rounded,
+                      size: 24,
+                      color: Color(0xFF10B981),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'All Caught Up — Dispatch Queue Clear',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'New pending orders and unbooked Shiprocket shipments for this period will appear here automatically.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: widget.onNavigateToOrders,
+                        icon: const Icon(Icons.receipt_long_rounded, size: 14),
+                        label: Text(
+                          'View All Orders',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+                          side: BorderSide(color: borderColor),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          minimumSize: const Size(0, 32),
+                        ),
+                      ),
+                      if (_dateFilter != _DashboardDateFilter.last30Days)
+                        OutlinedButton.icon(
+                          onPressed: () => setState(() => _dateFilter = _DashboardDateFilter.last30Days),
+                          icon: const Icon(Icons.date_range_rounded, size: 14, color: Color(0xFF059669)),
+                          label: Text(
+                            'Check Last 30 Days',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857),
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: const Color(0xFF059669).withValues(alpha: 0.40)),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            minimumSize: const Size(0, 32),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ),
             )
           else

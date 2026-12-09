@@ -30,6 +30,7 @@ class WebSocketService {
   final _userUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
   final _salesPermissionUpdatesController = StreamController<Map<String, dynamic>>.broadcast();
   final _authRevokedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _liveVisitorsController = StreamController<int>.broadcast();
   final _connectionStateController = StreamController<bool>.broadcast();
 
   Stream<Map<String, dynamic>> get productUpdates => _productUpdatesController.stream;
@@ -39,6 +40,7 @@ class WebSocketService {
   Stream<Map<String, dynamic>> get orderUpdates => _orderUpdatesController.stream;
   Stream<Map<String, dynamic>> get userUpdates => _userUpdatesController.stream;
   Stream<Map<String, dynamic>> get salesPermissionUpdates => _salesPermissionUpdatesController.stream;
+  Stream<int> get liveVisitorsUpdates => _liveVisitorsController.stream;
   Stream<bool> get connectionStatus => _connectionStateController.stream;
   bool get isConnected => _isConnected;
 
@@ -202,6 +204,11 @@ class WebSocketService {
           _salesPermissionUpdatesController.add(decoded);
         } else if (event == 'auth:session_revoked') {
           _authRevokedController.add(decoded);
+        } else if (event == 'analytics:live_visitors') {
+          final data = decoded['data'];
+          if (data is Map && data['liveVisitors'] is num) {
+            _liveVisitorsController.add((data['liveVisitors'] as num).toInt());
+          }
         }
         return;
       }

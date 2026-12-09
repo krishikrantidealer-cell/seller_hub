@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:seller_hub/core/models/order.dart';
 import 'package:seller_hub/core/models/product.dart';
 import 'package:seller_hub/core/models/seller.dart';
+import 'package:seller_hub/core/network/websocket_service.dart';
 import 'package:seller_hub/data/services/marketing_api_service.dart';
 
 enum _DashboardDateFilter {
@@ -55,19 +56,25 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
   final MarketingApiService _marketingApi = MarketingApiService();
   int? _liveWebsiteUsers;
   Timer? _liveUsersTimer;
+  StreamSubscription<int>? _liveUsersWsSub;
 
   @override
   void initState() {
     super.initState();
     _fetchLiveWebsiteUsers();
+    _liveUsersWsSub = WebSocketService().liveVisitorsUpdates.listen((count) {
+      if (!mounted) return;
+      setState(() => _liveWebsiteUsers = count);
+    });
     _liveUsersTimer = Timer.periodic(
-      const Duration(seconds: 10),
+      const Duration(seconds: 30),
       (_) => _fetchLiveWebsiteUsers(),
     );
   }
 
   @override
   void dispose() {
+    _liveUsersWsSub?.cancel();
     _liveUsersTimer?.cancel();
     super.dispose();
   }
@@ -625,7 +632,7 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
           ),
           const SizedBox(width: 10),
           Tooltip(
-            message: 'Active visitors on ebskrishidukaan.com (auto-refreshes every 10s)',
+            message: 'Live visitors on ebskrishidukaan.com (instant WebSocket sync)',
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(

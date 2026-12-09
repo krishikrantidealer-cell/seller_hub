@@ -121,6 +121,7 @@ class ApiEndpoints {
 
   /// Marketing Attribution & Intelligence
   static const String adminMarketingOverview = '/api/v1/admin/marketing/overview';
+  static const String adminMarketingTrends = '/api/v1/admin/marketing/trends';
   static const String adminMarketingLiveVisitors = '/api/v1/admin/marketing/live-visitors';
   static const String adminMarketingChannels = '/api/v1/admin/marketing/channels';
   static const String adminMarketingCampaigns = '/api/v1/admin/marketing/campaigns';
@@ -131,6 +132,8 @@ class ApiEndpoints {
   static String adminMarketingLeadAttribution(String leadType, String leadId) =>
       '/api/v1/admin/marketing/leads/$leadType/$leadId/attribution';
   static const String adminMarketingExportCsv = '/api/v1/admin/marketing/export.csv';
+  static const String adminMarketingExportChannelsCsv = '/api/v1/admin/marketing/export/channels.csv';
+  static const String adminMarketingExportCampaignsCsv = '/api/v1/admin/marketing/export/campaigns.csv';
   static const String adminMarketingRules = '/api/v1/admin/marketing/rules';
   static String adminMarketingRuleById(String id) => '/api/v1/admin/marketing/rules/$id';
   static const String adminMarketingDeliveries = '/api/v1/admin/marketing/deliveries';

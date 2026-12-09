@@ -31,6 +31,11 @@ class MarketingApiService {
     required String to,
     String? channel,
     String? campaign,
+    String? orderStatus,
+    String? paymentStatus,
+    String? deviceType,
+    String? state,
+    String? pincode,
     String? query,
     int page = 0,
     int size = 25,
@@ -46,6 +51,21 @@ class MarketingApiService {
     }
     if (campaign != null && campaign.trim().isNotEmpty) {
       params['campaign'] = campaign.trim();
+    }
+    if (orderStatus != null && orderStatus.trim().isNotEmpty) {
+      params['orderStatus'] = orderStatus.trim();
+    }
+    if (paymentStatus != null && paymentStatus.trim().isNotEmpty) {
+      params['paymentStatus'] = paymentStatus.trim();
+    }
+    if (deviceType != null && deviceType.trim().isNotEmpty) {
+      params['deviceType'] = deviceType.trim();
+    }
+    if (state != null && state.trim().isNotEmpty) {
+      params['state'] = state.trim();
+    }
+    if (pincode != null && pincode.trim().isNotEmpty) {
+      params['pincode'] = pincode.trim();
     }
     if (query != null && query.trim().isNotEmpty) {
       params['q'] = query.trim();
@@ -97,10 +117,51 @@ class MarketingApiService {
   Future<Map<String, dynamic>> getOverview({
     required String from,
     required String to,
+    String? channel,
+    String? orderStatus,
+    String? paymentStatus,
+    String? deviceType,
+    String? state,
+    String? pincode,
   }) async {
+    final params = <String, dynamic>{'from': from, 'to': to};
+    if (channel != null && channel.trim().isNotEmpty) params['channel'] = channel.trim();
+    if (orderStatus != null && orderStatus.trim().isNotEmpty) params['orderStatus'] = orderStatus.trim();
+    if (paymentStatus != null && paymentStatus.trim().isNotEmpty) params['paymentStatus'] = paymentStatus.trim();
+    if (deviceType != null && deviceType.trim().isNotEmpty) params['deviceType'] = deviceType.trim();
+    if (state != null && state.trim().isNotEmpty) params['state'] = state.trim();
+    if (pincode != null && pincode.trim().isNotEmpty) params['pincode'] = pincode.trim();
+
     final res = await _api.get(
       ApiEndpoints.adminMarketingOverview,
-      queryParameters: {'from': from, 'to': to},
+      queryParameters: params,
+      requiresAuth: true,
+    );
+    final data = res['data'];
+    return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> getTrends({
+    required String from,
+    required String to,
+    String? channel,
+    String? orderStatus,
+    String? paymentStatus,
+    String? deviceType,
+    String? state,
+    String? pincode,
+  }) async {
+    final params = <String, dynamic>{'from': from, 'to': to};
+    if (channel != null && channel.trim().isNotEmpty) params['channel'] = channel.trim();
+    if (orderStatus != null && orderStatus.trim().isNotEmpty) params['orderStatus'] = orderStatus.trim();
+    if (paymentStatus != null && paymentStatus.trim().isNotEmpty) params['paymentStatus'] = paymentStatus.trim();
+    if (deviceType != null && deviceType.trim().isNotEmpty) params['deviceType'] = deviceType.trim();
+    if (state != null && state.trim().isNotEmpty) params['state'] = state.trim();
+    if (pincode != null && pincode.trim().isNotEmpty) params['pincode'] = pincode.trim();
+
+    final res = await _api.get(
+      ApiEndpoints.adminMarketingTrends,
+      queryParameters: params,
       requiresAuth: true,
     );
     final data = res['data'];
@@ -274,5 +335,40 @@ class MarketingApiService {
     );
     final bytes = Uint8List.fromList(response.bodyBytes);
     downloadBytes(bytes, 'ebs_marketing_attribution_${from}_to_$to.csv');
+  }
+
+  Future<void> downloadChannelsCsv({
+    required String from,
+    required String to,
+  }) async {
+    final response = await _api.getRaw(
+      ApiEndpoints.adminMarketingExportChannelsCsv,
+      queryParameters: {'from': from, 'to': to},
+      requiresAuth: true,
+    );
+    final bytes = Uint8List.fromList(response.bodyBytes);
+    downloadBytes(bytes, 'ebs_marketing_channels_${from}_to_$to.csv');
+  }
+
+  Future<void> downloadCampaignsCsv({
+    required String from,
+    required String to,
+    String? channel,
+    String? query,
+  }) async {
+    final params = <String, dynamic>{'from': from, 'to': to};
+    if (channel != null && channel.trim().isNotEmpty) {
+      params['channel'] = channel.trim();
+    }
+    if (query != null && query.trim().isNotEmpty) {
+      params['q'] = query.trim();
+    }
+    final response = await _api.getRaw(
+      ApiEndpoints.adminMarketingExportCampaignsCsv,
+      queryParameters: params,
+      requiresAuth: true,
+    );
+    final bytes = Uint8List.fromList(response.bodyBytes);
+    downloadBytes(bytes, 'ebs_marketing_campaigns_${from}_to_$to.csv');
   }
 }

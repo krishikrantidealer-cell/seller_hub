@@ -25,7 +25,17 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   String? _error;
 
   Map<String, dynamic> _overview = const {};
+  Map<String, dynamic> _trends = const {};
   List<Map<String, dynamic>> _channels = const [];
+
+  String? _globalChannelFilter;
+  String? _orderStatusFilter;
+  String? _paymentStatusFilter;
+  String? _deviceFilter;
+  String _stateFilter = '';
+  String _pincodeFilter = '';
+  final TextEditingController _stateCtrl = TextEditingController();
+  final TextEditingController _pincodeCtrl = TextEditingController();
   List<Map<String, dynamic>> _campaigns = const [];
   List<Map<String, dynamic>> _landingPages = const [];
   List<Map<String, dynamic>> _rules = const [];
@@ -63,6 +73,8 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     _tabController.dispose();
     _campaignSearchCtrl.dispose();
     _ordersSearchCtrl.dispose();
+    _stateCtrl.dispose();
+    _pincodeCtrl.dispose();
     super.dispose();
   }
 
@@ -138,7 +150,16 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
 
     try {
       final results = await Future.wait([
-        _api.getOverview(from: from, to: to),
+        _api.getOverview(
+          from: from,
+          to: to,
+          channel: _globalChannelFilter,
+          orderStatus: _orderStatusFilter,
+          paymentStatus: _paymentStatusFilter,
+          deviceType: _deviceFilter,
+          state: _stateFilter,
+          pincode: _pincodeFilter,
+        ),
         _api.getChannels(from: from, to: to),
         _api.getCampaigns(
           from: from,
@@ -155,10 +176,25 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         _api.getOrders(
           from: from,
           to: to,
-          channel: _ordersChannelFilter,
+          channel: _ordersChannelFilter ?? _globalChannelFilter,
+          orderStatus: _orderStatusFilter,
+          paymentStatus: _paymentStatusFilter,
+          deviceType: _deviceFilter,
+          state: _stateFilter,
+          pincode: _pincodeFilter,
           query: _ordersQuery,
           page: _ordersPage,
           size: _ordersPageSize,
+        ),
+        _api.getTrends(
+          from: from,
+          to: to,
+          channel: _globalChannelFilter,
+          orderStatus: _orderStatusFilter,
+          paymentStatus: _paymentStatusFilter,
+          deviceType: _deviceFilter,
+          state: _stateFilter,
+          pincode: _pincodeFilter,
         ),
       ]);
       if (!mounted) return;
@@ -190,6 +226,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         _deliveries = delivItems;
         _orders = orderItems;
         _ordersTotal = ordersTotal;
+        _trends = results[7] as Map<String, dynamic>;
         _isLoading = false;
       });
     } catch (e) {
@@ -311,6 +348,8 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
             ],
           ),
         ),
+        const SizedBox(height: 10),
+        _buildGranularFiltersBar(surface, border, textMuted),
         const SizedBox(height: 14),
 
         // Sub-navigation Tabs
@@ -485,6 +524,8 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          _buildOverviewChartsSection(surface, border, textPrimary, textMuted),
         ],
       ),
     );
@@ -767,6 +808,69 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              ElevatedButton.icon(
+                onPressed: (!canExport || _isExporting)
+                    ? null
+                    : () async {
+                        setState(() => _isExporting = true);
+                        try {
+                          await _api.downloadChannelsCsv(
+                            from: _fmtDate(_fromDate),
+                            to: _fmtDate(_toDate),
+                          );
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Channel export failed: $e')),
+                            );
+                          }
+                        } finally {
+                          if (mounted) setState(() => _isExporting = false);
+                        }
+                      },
+                icon: const Icon(Icons.hub_outlined, size: 16),
+                label: const Text('Export Channels CSV'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0284C7),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: (!canExport || _isExporting)
+                    ? null
+                    : () async {
+                        setState(() => _isExporting = true);
+                        try {
+                          await _api.downloadCampaignsCsv(
+                            from: _fmtDate(_fromDate),
+                            to: _fmtDate(_toDate),
+                            channel: _campaignChannelFilter,
+                            query: _campaignQuery,
+                          );
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Campaign export failed: $e')),
+                            );
+                          }
+                        } finally {
+                          if (mounted) setState(() => _isExporting = false);
+                        }
+                      },
+                icon: const Icon(Icons.campaign_outlined, size: 16),
+                label: const Text('Export Campaigns CSV'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF7C3AED),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           Container(
@@ -1186,7 +1290,12 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       final res = await _api.getOrders(
         from: _fmtDate(_fromDate),
         to: _fmtDate(_toDate),
-        channel: _ordersChannelFilter,
+        channel: _ordersChannelFilter ?? _globalChannelFilter,
+        orderStatus: _orderStatusFilter,
+        paymentStatus: _paymentStatusFilter,
+        deviceType: _deviceFilter,
+        state: _stateFilter,
+        pincode: _pincodeFilter,
         query: _ordersQuery,
         page: targetPage,
         size: _ordersPageSize,
@@ -1662,6 +1771,413 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           child: child,
         );
       },
+    );
+  }
+
+  Widget _buildGranularFiltersBar(Color surface, Color border, Color textMuted) {
+    final channels = <String>{
+      ..._channels.map((c) => c['channel']?.toString() ?? '').where((s) => s.isNotEmpty),
+      'Meta Ads',
+      'Google Ads',
+      'Organic Search',
+      'Direct',
+      'WhatsApp',
+      'Unattributed',
+    }.toList()
+      ..sort();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: 170,
+            child: DropdownButtonFormField<String?>(
+              initialValue: _globalChannelFilter,
+              isDense: true,
+              decoration: InputDecoration(
+                labelText: 'Channel',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('All Channels')),
+                ...channels.map((c) => DropdownMenuItem<String?>(value: c, child: Text(c))),
+              ],
+              onChanged: (v) {
+                setState(() => _globalChannelFilter = v);
+                _loadAll();
+              },
+            ),
+          ),
+          SizedBox(
+            width: 160,
+            child: DropdownButtonFormField<String?>(
+              initialValue: _orderStatusFilter,
+              isDense: true,
+              decoration: InputDecoration(
+                labelText: 'Order Status',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              items: const [
+                DropdownMenuItem<String?>(value: null, child: Text('All Statuses')),
+                DropdownMenuItem<String?>(value: 'DELIVERED', child: Text('Delivered')),
+                DropdownMenuItem<String?>(value: 'CONFIRMED', child: Text('Confirmed')),
+                DropdownMenuItem<String?>(value: 'SHIPPED', child: Text('Shipped')),
+                DropdownMenuItem<String?>(value: 'CANCELLED', child: Text('Cancelled')),
+                DropdownMenuItem<String?>(value: 'RTO', child: Text('RTO')),
+              ],
+              onChanged: (v) {
+                setState(() => _orderStatusFilter = v);
+                _loadAll();
+              },
+            ),
+          ),
+          SizedBox(
+            width: 155,
+            child: DropdownButtonFormField<String?>(
+              initialValue: _paymentStatusFilter,
+              isDense: true,
+              decoration: InputDecoration(
+                labelText: 'Payment',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              items: const [
+                DropdownMenuItem<String?>(value: null, child: Text('All Payments')),
+                DropdownMenuItem<String?>(value: 'PAID', child: Text('Paid')),
+                DropdownMenuItem<String?>(value: 'PENDING', child: Text('Pending')),
+                DropdownMenuItem<String?>(value: 'FAILED', child: Text('Failed')),
+                DropdownMenuItem<String?>(value: 'REFUNDED', child: Text('Refunded')),
+              ],
+              onChanged: (v) {
+                setState(() => _paymentStatusFilter = v);
+                _loadAll();
+              },
+            ),
+          ),
+          SizedBox(
+            width: 135,
+            child: DropdownButtonFormField<String?>(
+              initialValue: _deviceFilter,
+              isDense: true,
+              decoration: InputDecoration(
+                labelText: 'Device',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              items: const [
+                DropdownMenuItem<String?>(value: null, child: Text('All Devices')),
+                DropdownMenuItem<String?>(value: 'desktop', child: Text('Desktop')),
+                DropdownMenuItem<String?>(value: 'mobile', child: Text('Mobile')),
+                DropdownMenuItem<String?>(value: 'tablet', child: Text('Tablet')),
+              ],
+              onChanged: (v) {
+                setState(() => _deviceFilter = v);
+                _loadAll();
+              },
+            ),
+          ),
+          SizedBox(
+            width: 130,
+            child: TextField(
+              controller: _stateCtrl,
+              onSubmitted: (v) {
+                _stateFilter = v.trim();
+                _loadAll();
+              },
+              decoration: InputDecoration(
+                labelText: 'State',
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 115,
+            child: TextField(
+              controller: _pincodeCtrl,
+              onSubmitted: (v) {
+                _pincodeFilter = v.trim();
+                _loadAll();
+              },
+              decoration: InputDecoration(
+                labelText: 'Pincode',
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              _stateFilter = _stateCtrl.text.trim();
+              _pincodeFilter = _pincodeCtrl.text.trim();
+              _ordersPage = 0;
+              _loadAll();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF059669),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Filter'),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _globalChannelFilter = null;
+                _orderStatusFilter = null;
+                _paymentStatusFilter = null;
+                _deviceFilter = null;
+                _stateFilter = '';
+                _pincodeFilter = '';
+                _stateCtrl.clear();
+                _pincodeCtrl.clear();
+                _ordersPage = 0;
+              });
+              _loadAll();
+            },
+            child: Text('Clear', style: TextStyle(color: textMuted)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOverviewChartsSection(Color surface, Color border, Color textPrimary, Color textMuted) {
+    final daily = (_trends['daily'] is List)
+        ? (_trends['daily'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        : <Map<String, dynamic>>[];
+    final touchList = (_trends['firstVsLastTouch'] is List)
+        ? (_trends['firstVsLastTouch'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        : <Map<String, dynamic>>[];
+    final funnel = (_trends['funnel'] is Map)
+        ? Map<String, dynamic>.from(_trends['funnel'] as Map)
+        : <String, dynamic>{};
+
+    final fVisitors = (funnel['visitors'] as num?)?.toInt() ?? 0;
+    final fOrders = (funnel['orders'] as num?)?.toInt() ?? 0;
+    final fPaid = (funnel['paidOrders'] as num?)?.toInt() ?? 0;
+    final fDelivered = (funnel['deliveredOrders'] as num?)?.toInt() ?? 0;
+    final maxFunnel = [fVisitors, fOrders, fPaid, fDelivered, 1].reduce((a, b) => a > b ? a : b);
+
+    double maxDailyRev = 1;
+    int maxDailyOrd = 1;
+    for (final d in daily) {
+      final r = (d['paidValue'] as num?)?.toDouble() ?? (d['revenue'] as num?)?.toDouble() ?? 0.0;
+      final o = (d['orders'] as num?)?.toInt() ?? 0;
+      if (r > maxDailyRev) maxDailyRev = r;
+      if (o > maxDailyOrd) maxDailyOrd = o;
+    }
+
+    final cancelChannels = _channels
+        .where((c) => ((c['cancelledOrders'] as num?)?.toInt() ?? 0) > 0 || ((c['rtoOrders'] as num?)?.toInt() ?? 0) > 0)
+        .toList();
+
+    Widget funnelBar(String label, int val, Color color) {
+      final pct = maxFunnel > 0 ? (val / maxFunnel).clamp(0.0, 1.0) : 0.0;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 110,
+              child: Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: textPrimary)),
+            ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: pct,
+                  minHeight: 16,
+                  backgroundColor: border.withValues(alpha: 0.35),
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 60,
+              child: Text('$val', textAlign: TextAlign.right, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w800, color: textPrimary)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1. Conversion Funnel
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Conversion Funnel', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+              const SizedBox(height: 8),
+              funnelBar('Visitors', fVisitors, const Color(0xFF0284C7)),
+              funnelBar('Orders', fOrders, const Color(0xFF7C3AED)),
+              funnelBar('Paid Orders', fPaid, const Color(0xFF059669)),
+              funnelBar('Delivered', fDelivered, const Color(0xFF16A34A)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // 2. Daily Order & Revenue Trend
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Daily Order & Paid Revenue Trend', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+              const SizedBox(height: 10),
+              if (daily.isEmpty)
+                Text('No daily trend data for this range.', style: TextStyle(fontSize: 12, color: textMuted))
+              else
+                SizedBox(
+                  height: 150,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: daily.map((d) {
+                        final dateStr = d['date']?.toString() ?? '';
+                        final shortDate = dateStr.length >= 10 ? dateStr.substring(5) : dateStr;
+                        final ord = (d['orders'] as num?)?.toInt() ?? 0;
+                        final rev = (d['paidValue'] as num?)?.toDouble() ?? (d['revenue'] as num?)?.toDouble() ?? 0.0;
+                        final h = maxDailyRev > 1
+                            ? (rev / maxDailyRev * 95).clamp(4.0, 95.0)
+                            : (ord / maxDailyOrd * 95).clamp(4.0, 95.0);
+                        return Tooltip(
+                          message: '$dateStr\nOrders: $ord\nPaid: ₹${rev.toStringAsFixed(0)}',
+                          child: Container(
+                            width: 28,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                if (ord > 0)
+                                  Text('$ord', style: GoogleFonts.plusJakartaSans(fontSize: 9.5, fontWeight: FontWeight.w700, color: textPrimary)),
+                                const SizedBox(height: 2),
+                                Container(
+                                  height: ord > 0 ? h : 3,
+                                  width: 16,
+                                  decoration: BoxDecoration(
+                                    color: ord > 0 ? const Color(0xFF059669) : border,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(shortDate, style: TextStyle(fontSize: 9, color: textMuted)),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // 3. First-Touch vs Last-Touch Comparison
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('First-Touch vs Last-Touch Attribution', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+              const SizedBox(height: 8),
+              if (touchList.isEmpty)
+                Text('No attributed orders in this period yet.', style: TextStyle(fontSize: 12, color: textMuted))
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columns: const [
+                      DataColumn(label: Text('Channel')),
+                      DataColumn(label: Text('First-Touch Orders'), numeric: true),
+                      DataColumn(label: Text('First-Touch Rev'), numeric: true),
+                      DataColumn(label: Text('Last-Touch Orders'), numeric: true),
+                      DataColumn(label: Text('Last-Touch Rev'), numeric: true),
+                    ],
+                    rows: touchList.map((r) {
+                      return DataRow(cells: [
+                        DataCell(Text(r['channel']?.toString() ?? 'Direct', style: const TextStyle(fontWeight: FontWeight.w700))),
+                        DataCell(Text('${_int(r['firstTouchOrders'])}')),
+                        DataCell(Text(_fmtCurrency(r['firstTouchRevenue']))),
+                        DataCell(Text('${_int(r['lastTouchOrders'])}')),
+                        DataCell(Text(_fmtCurrency(r['lastTouchRevenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                      ]);
+                    }).toList(),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        // 4. Cancelled & RTO Analysis
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Cancelled & RTO Order Analysis by Channel', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+              const SizedBox(height: 8),
+              if (cancelChannels.isEmpty)
+                Text('Zero cancelled or RTO orders in this period.', style: TextStyle(fontSize: 12, color: textMuted))
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columns: const [
+                      DataColumn(label: Text('Channel')),
+                      DataColumn(label: Text('Cancelled'), numeric: true),
+                      DataColumn(label: Text('Cancelled Value'), numeric: true),
+                      DataColumn(label: Text('RTO'), numeric: true),
+                      DataColumn(label: Text('RTO Value'), numeric: true),
+                    ],
+                    rows: cancelChannels.map((c) {
+                      return DataRow(cells: [
+                        DataCell(Text(c['channel']?.toString() ?? 'Direct', style: const TextStyle(fontWeight: FontWeight.w700))),
+                        DataCell(Text('${_int(c['cancelledOrders'])}', style: const TextStyle(color: Color(0xFFDC2626)))),
+                        DataCell(Text(_fmtCurrency(c['cancelledValue']))),
+                        DataCell(Text('${_int(c['rtoOrders'])}', style: const TextStyle(color: Color(0xFFD97706)))),
+                        DataCell(Text(_fmtCurrency(c['rtoValue']))),
+                      ]);
+                    }).toList(),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -61,6 +61,8 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   final TextEditingController _campaignSearchCtrl = TextEditingController();
   int _trafficSubTab = 0;
   bool _isExporting = false;
+  String _trendMode = 'combined'; // 'combined' | 'revenue' | 'orders'
+  int? _hoveredTrendIndex;
 
   @override
   void initState() {
@@ -1201,6 +1203,223 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     Color textMuted, {
     required bool canExport,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dateRange = '${_fmtDate(_fromDate)} to ${_fmtDate(_toDate)}';
+
+    Widget exportCard({
+      required IconData icon,
+      required Color accent,
+      required String title,
+      required String description,
+      required List<String> fields,
+      required String buttonLabel,
+      required VoidCallback onPressed,
+    }) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: accent.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(icon, color: accent, size: 22),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: border),
+                  ),
+                  child: Text(
+                    'UTF-8 CSV',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              description,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12.5,
+                height: 1.45,
+                color: textMuted,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: fields
+                  .map(
+                    (f) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        f,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Icon(Icons.date_range_rounded, size: 14, color: textMuted),
+                const SizedBox(width: 6),
+                Text(
+                  dateRange,
+                  style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 42,
+              child: ElevatedButton.icon(
+                onPressed: (!canExport || _isExporting) ? null : onPressed,
+                icon: Icon(
+                  _isExporting ? Icons.hourglass_top_rounded : Icons.download_rounded,
+                  size: 17,
+                ),
+                label: Text(
+                  _isExporting ? 'Generating CSV...' : buttonLabel,
+                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final cards = [
+      exportCard(
+        icon: Icons.receipt_long_rounded,
+        accent: const Color(0xFF059669),
+        title: 'Order Attribution Report',
+        description:
+            'Complete order-by-order breakdown with first-touch & last-touch journeys, UTM parameters, ad click IDs, and conversion time.',
+        fields: const ['Order ID', 'Channel', 'First/Last Touch', 'UTMs & Click IDs', 'Revenue'],
+        buttonLabel: 'Download Orders CSV',
+        onPressed: () async {
+          setState(() => _isExporting = true);
+          try {
+            await _api.downloadAttributionCsv(
+              from: _fmtDate(_fromDate),
+              to: _fmtDate(_toDate),
+              channel: _campaignChannelFilter,
+            );
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Export failed: $e')),
+              );
+            }
+          } finally {
+            if (mounted) setState(() => _isExporting = false);
+          }
+        },
+      ),
+      exportCard(
+        icon: Icons.hub_outlined,
+        accent: const Color(0xFF0284C7),
+        title: 'Traffic Channels Report',
+        description:
+            'Channel-level ROI summary comparing Direct, Meta Ads, Google Ads, Organic Search, and Social across visits and paid revenue.',
+        fields: const ['Channel', 'Visits', 'Orders', 'Paid Revenue', 'AOV', 'Conv %'],
+        buttonLabel: 'Download Channels CSV',
+        onPressed: () async {
+          setState(() => _isExporting = true);
+          try {
+            await _api.downloadChannelsCsv(
+              from: _fmtDate(_fromDate),
+              to: _fmtDate(_toDate),
+            );
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Channel export failed: $e')),
+              );
+            }
+          } finally {
+            if (mounted) setState(() => _isExporting = false);
+          }
+        },
+      ),
+      exportCard(
+        icon: Icons.campaign_outlined,
+        accent: const Color(0xFF7C3AED),
+        title: 'Ad Campaigns Report',
+        description:
+            'Granular UTM campaign performance showing source, medium, campaign ID, orders, revenue, and conversion rate per ad campaign.',
+        fields: const ['utm_campaign', 'Source / Medium', 'UTM ID', 'Orders', 'Revenue'],
+        buttonLabel: 'Download Campaigns CSV',
+        onPressed: () async {
+          setState(() => _isExporting = true);
+          try {
+            await _api.downloadCampaignsCsv(
+              from: _fmtDate(_fromDate),
+              to: _fmtDate(_toDate),
+              channel: _campaignChannelFilter,
+              query: _campaignQuery,
+            );
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Campaign export failed: $e')),
+              );
+            }
+          } finally {
+            if (mounted) setState(() => _isExporting = false);
+          }
+        },
+      ),
+    ];
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1208,172 +1427,36 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           _infoBanner(
             Icons.download_rounded,
             const Color(0xFF059669),
-            'Download Excel-ready CSV reports for orders, traffic channels, or ad campaigns.',
+            'Download Excel-ready CSV reports for orders, traffic channels, or ad campaigns. All exports respect your selected date range.',
             textPrimary,
           ),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: border),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 960) {
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Attribution CSV Export', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Download order-level attribution records (Order ID, Channel, First/Last Touch, UTMs, Click IDs, Days to Convert, Revenue, Status) for ${_fmtDate(_fromDate)} to ${_fmtDate(_toDate)}.',
-                        style: TextStyle(fontSize: 12, color: textMuted),
-                      ),
+                      Expanded(child: cards[0]),
+                      const SizedBox(width: 14),
+                      Expanded(child: cards[1]),
+                      const SizedBox(width: 14),
+                      Expanded(child: cards[2]),
                     ],
                   ),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: (!canExport || _isExporting)
-                      ? null
-                      : () async {
-                          setState(() => _isExporting = true);
-                          try {
-                            await _api.downloadAttributionCsv(
-                              from: _fmtDate(_fromDate),
-                              to: _fmtDate(_toDate),
-                              channel: _campaignChannelFilter,
-                            );
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Export failed: $e')),
-                              );
-                            }
-                          } finally {
-                            if (mounted) setState(() => _isExporting = false);
-                          }
-                        },
-                  icon: const Icon(Icons.download_rounded, size: 17),
-                  label: Text(_isExporting ? 'Exporting...' : 'Download CSV'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF059669),
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: border),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Channel Performance CSV', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Download visitors, orders, paid revenue, conversion rate, and AOV grouped by channel (Direct, Meta Ads, Google Ads, Organic Search) for ${_fmtDate(_fromDate)} to ${_fmtDate(_toDate)}.',
-                        style: TextStyle(fontSize: 12, color: textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: (!canExport || _isExporting)
-                      ? null
-                      : () async {
-                          setState(() => _isExporting = true);
-                          try {
-                            await _api.downloadChannelsCsv(
-                              from: _fmtDate(_fromDate),
-                              to: _fmtDate(_toDate),
-                            );
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Channel export failed: $e')),
-                              );
-                            }
-                          } finally {
-                            if (mounted) setState(() => _isExporting = false);
-                          }
-                        },
-                  icon: const Icon(Icons.hub_outlined, size: 16),
-                  label: const Text('Export Channels CSV'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0284C7),
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: border),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Campaign Performance CSV', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Download performance breakdown by UTM campaign (source, medium, orders, revenue, conversion rate) for ${_fmtDate(_fromDate)} to ${_fmtDate(_toDate)}.',
-                        style: TextStyle(fontSize: 12, color: textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton.icon(
-                  onPressed: (!canExport || _isExporting)
-                      ? null
-                      : () async {
-                          setState(() => _isExporting = true);
-                          try {
-                            await _api.downloadCampaignsCsv(
-                              from: _fmtDate(_fromDate),
-                              to: _fmtDate(_toDate),
-                              channel: _campaignChannelFilter,
-                              query: _campaignQuery,
-                            );
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Campaign export failed: $e')),
-                              );
-                            }
-                          } finally {
-                            if (mounted) setState(() => _isExporting = false);
-                          }
-                        },
-                  icon: const Icon(Icons.campaign_outlined, size: 16),
-                  label: const Text('Export Campaigns CSV'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7C3AED),
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ],
-            ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  cards[0],
+                  const SizedBox(height: 12),
+                  cards[1],
+                  const SizedBox(height: 12),
+                  cards[2],
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -2697,69 +2780,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           },
         ),
         const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Daily Order & Paid Revenue Trend', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
-              const SizedBox(height: 2),
-              Text('Hover any bar to see orders and paid revenue for that day', style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted)),
-              const SizedBox(height: 10),
-              if (daily.isEmpty)
-                Text('No daily trend data for this range.', style: TextStyle(fontSize: 12, color: textMuted))
-              else
-                SizedBox(
-                  height: 150,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: daily.map((d) {
-                        final dateStr = d['date']?.toString() ?? '';
-                        final shortDate = dateStr.length >= 10 ? dateStr.substring(5) : dateStr;
-                        final ord = (d['orders'] as num?)?.toInt() ?? 0;
-                        final rev = (d['paidValue'] as num?)?.toDouble() ?? (d['revenue'] as num?)?.toDouble() ?? 0.0;
-                        final h = maxDailyRev > 1
-                            ? (rev / maxDailyRev * 95).clamp(4.0, 95.0)
-                            : (ord / maxDailyOrd * 95).clamp(4.0, 95.0);
-                        return Tooltip(
-                          message: '$dateStr\nOrders: $ord\nPaid: ₹${rev.toStringAsFixed(0)}',
-                          child: Container(
-                            width: 28,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                if (ord > 0)
-                                  Text('$ord', style: GoogleFonts.plusJakartaSans(fontSize: 9.5, fontWeight: FontWeight.w700, color: textPrimary)),
-                                const SizedBox(height: 2),
-                                Container(
-                                  height: ord > 0 ? h : 3,
-                                  width: 16,
-                                  decoration: BoxDecoration(
-                                    color: ord > 0 ? const Color(0xFF059669) : border,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(shortDate, style: TextStyle(fontSize: 9, color: textMuted)),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        _buildDailyTrendCard(daily, maxDailyRev, maxDailyOrd.toDouble(), surface, border, textPrimary, textMuted),
         const SizedBox(height: 14),
         Container(
           decoration: BoxDecoration(
@@ -2850,5 +2871,580 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         ),
       ],
     );
+  }
+
+  Widget _buildDailyTrendCard(
+    List<Map<String, dynamic>> daily,
+    double maxDailyRev,
+    double maxDailyOrd,
+    Color surface,
+    Color border,
+    Color textPrimary,
+    Color textMuted,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    double totalRev = 0;
+    int totalOrd = 0;
+    String peakDate = '-';
+    double peakRev = -1;
+    int peakOrd = -1;
+
+    for (final d in daily) {
+      final ord = (d['orders'] as num?)?.toInt() ?? 0;
+      final rev = (d['paidValue'] as num?)?.toDouble() ??
+          (d['revenue'] as num?)?.toDouble() ??
+          0.0;
+      totalRev += rev;
+      totalOrd += ord;
+      if (rev > peakRev || (rev == peakRev && ord > peakOrd)) {
+        peakRev = rev;
+        peakOrd = ord;
+        final ds = d['date']?.toString() ?? '';
+        peakDate = ds.length >= 10 ? ds.substring(5) : ds;
+      }
+    }
+
+    Widget modeChip(String key, String label, IconData icon) {
+      final selected = _trendMode == key;
+      return InkWell(
+        onTap: () => setState(() => _trendMode = key),
+        borderRadius: BorderRadius.circular(8),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected
+                ? const Color(0xFF059669)
+                : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9)),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? const Color(0xFF059669) : border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13.5, color: selected ? Colors.white : textMuted),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget metricPill(String label, String value, Color accent) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: accent.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$label: ',
+              style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textMuted),
+            ),
+            Text(
+              value,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final hovered = (_hoveredTrendIndex != null &&
+            _hoveredTrendIndex! >= 0 &&
+            _hoveredTrendIndex! < daily.length)
+        ? daily[_hoveredTrendIndex!]
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Daily Order & Paid Revenue Trend',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Interactive timeline • Hover anywhere to inspect daily revenue, orders & AOV',
+                    style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  metricPill('Total Paid', _fmtCurrency(totalRev), const Color(0xFF10B981)),
+                  metricPill('Orders', '$totalOrd', const Color(0xFF6366F1)),
+                  if (peakRev > 0)
+                    metricPill('Peak ($peakDate)', _fmtCurrency(peakRev), const Color(0xFF0284C7)),
+                  const SizedBox(width: 4),
+                  modeChip('combined', 'Combined', Icons.stacked_line_chart_rounded),
+                  modeChip('revenue', 'Revenue ₹', Icons.show_chart_rounded),
+                  modeChip('orders', 'Orders', Icons.bar_chart_rounded),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (daily.isEmpty)
+            Container(
+              height: 180,
+              alignment: Alignment.center,
+              child: Text('No daily trend data for this range.', style: TextStyle(fontSize: 12, color: textMuted)),
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const double leftAxisW = 54;
+                const double rightPad = 14;
+                const double chartH = 210;
+                final plotW = (constraints.maxWidth - leftAxisW - rightPad).clamp(120.0, 4000.0);
+
+                void updateHover(Offset localPos) {
+                  final dx = localPos.dx - leftAxisW;
+                  if (dx < 0 || dx > plotW) {
+                    if (_hoveredTrendIndex != null) {
+                      setState(() => _hoveredTrendIndex = null);
+                    }
+                    return;
+                  }
+                  final idx = daily.length == 1
+                      ? 0
+                      : ((dx / plotW) * (daily.length - 1)).round().clamp(0, daily.length - 1);
+                  if (_hoveredTrendIndex != idx) {
+                    setState(() => _hoveredTrendIndex = idx);
+                  }
+                }
+
+                double? tooltipLeft;
+                if (_hoveredTrendIndex != null && daily.isNotEmpty) {
+                  final ratio = daily.length == 1 ? 0.5 : _hoveredTrendIndex! / (daily.length - 1);
+                  final px = leftAxisW + ratio * plotW;
+                  tooltipLeft = (px - 88).clamp(leftAxisW, constraints.maxWidth - 185);
+                }
+
+                return MouseRegion(
+                  onHover: (ev) => updateHover(ev.localPosition),
+                  onExit: (_) {
+                    if (_hoveredTrendIndex != null) {
+                      setState(() => _hoveredTrendIndex = null);
+                    }
+                  },
+                  child: GestureDetector(
+                    onTapDown: (d) => updateHover(d.localPosition),
+                    child: SizedBox(
+                      width: constraints.maxWidth,
+                      height: chartH,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          CustomPaint(
+                            size: Size(constraints.maxWidth, chartH),
+                            painter: _RevenueTrendPainter(
+                              daily: daily,
+                              maxRev: maxDailyRev,
+                              maxOrd: maxDailyOrd,
+                              mode: _trendMode,
+                              hoveredIndex: _hoveredTrendIndex,
+                              isDark: isDark,
+                              borderColor: border,
+                              textMuted: textMuted,
+                              leftAxisWidth: leftAxisW,
+                              rightPadding: rightPad,
+                            ),
+                          ),
+                          if (hovered != null && tooltipLeft != null)
+                            Positioned(
+                              left: tooltipLeft,
+                              top: 6,
+                              child: IgnorePointer(
+                                child: Container(
+                                  width: 176,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? const Color(0xFF0B1220).withValues(alpha: 0.96)
+                                        : const Color(0xFF0F172A).withValues(alpha: 0.95),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.45)),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: 0.28),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Builder(
+                                    builder: (_) {
+                                      final ds = hovered['date']?.toString() ?? '';
+                                      final ord = (hovered['orders'] as num?)?.toInt() ?? 0;
+                                      final rev = (hovered['paidValue'] as num?)?.toDouble() ??
+                                          (hovered['revenue'] as num?)?.toDouble() ??
+                                          0.0;
+                                      final aov = ord > 0 ? rev / ord : 0.0;
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            ds,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              const Text('Paid Revenue', style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
+                                              Text(
+                                                _fmtCurrency(rev),
+                                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF34D399)),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              const Text('Orders', style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
+                                              Text(
+                                                '$ord',
+                                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFA5B4FC)),
+                                              ),
+                                            ],
+                                          ),
+                                          if (ord > 0) ...[
+                                            const SizedBox(height: 2),
+                                            Row(
+                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                              children: [
+                                                const Text('Avg Order', style: TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8))),
+                                                Text(
+                                                  _fmtCurrency(aov),
+                                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (_trendMode != 'orders') ...[
+                Container(width: 10, height: 10, decoration: const BoxDecoration(color: Color(0xFF10B981), shape: BoxShape.circle)),
+                const SizedBox(width: 6),
+                Text('Paid Revenue (₹)', style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textMuted)),
+                const SizedBox(width: 16),
+              ],
+              if (_trendMode != 'revenue') ...[
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6366F1).withValues(alpha: 0.75),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text('Orders Count', style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textMuted)),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RevenueTrendPainter extends CustomPainter {
+  final List<Map<String, dynamic>> daily;
+  final double maxRev;
+  final double maxOrd;
+  final String mode;
+  final int? hoveredIndex;
+  final bool isDark;
+  final Color borderColor;
+  final Color textMuted;
+  final double leftAxisWidth;
+  final double rightPadding;
+
+  _RevenueTrendPainter({
+    required this.daily,
+    required this.maxRev,
+    required this.maxOrd,
+    required this.mode,
+    required this.hoveredIndex,
+    required this.isDark,
+    required this.borderColor,
+    required this.textMuted,
+    required this.leftAxisWidth,
+    required this.rightPadding,
+  });
+
+  String _compactAxisLabel(double val, bool isOrdersOnly) {
+    if (isOrdersOnly) return val.round().toString();
+    if (val >= 100000) return '₹${(val / 100000).toStringAsFixed(1)}L';
+    if (val >= 1000) return '₹${(val / 1000).toStringAsFixed(1)}k';
+    return '₹${val.round()}';
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (daily.isEmpty) return;
+
+    const double topPad = 14;
+    const double bottomPad = 26;
+    final double plotW = (size.width - leftAxisWidth - rightPadding).clamp(10.0, size.width);
+    final double plotH = (size.height - topPad - bottomPad).clamp(20.0, size.height);
+    final double baselineY = topPad + plotH;
+
+    final bool ordersOnly = mode == 'orders';
+    final double safeMaxRev = maxRev > 0 ? maxRev : 100.0;
+    final double safeMaxOrd = maxOrd > 0 ? maxOrd : 1.0;
+
+    // 1. Horizontal dashed gridlines & Y-axis labels
+    final gridPaint = Paint()
+      ..color = borderColor.withValues(alpha: isDark ? 0.55 : 0.75)
+      ..strokeWidth = 1;
+
+    const int steps = 4;
+    for (int i = 0; i <= steps; i++) {
+      final frac = i / steps;
+      final y = baselineY - frac * plotH;
+
+      // Dashed line
+      const dashW = 4.0;
+      const gapW = 4.0;
+      double x = leftAxisWidth;
+      while (x < leftAxisWidth + plotW) {
+        final nextX = (x + dashW).clamp(leftAxisWidth, leftAxisWidth + plotW);
+        canvas.drawLine(Offset(x, y), Offset(nextX, y), gridPaint);
+        x += dashW + gapW;
+      }
+
+      final axisVal = ordersOnly ? (safeMaxOrd * frac) : (safeMaxRev * frac);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: _compactAxisLabel(axisVal, ordersOnly),
+          style: TextStyle(fontSize: 10, color: textMuted, fontWeight: FontWeight.w500),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(leftAxisWidth - tp.width - 8, y - tp.height / 2));
+    }
+
+    double xFor(int idx) {
+      if (daily.length == 1) return leftAxisWidth + plotW / 2;
+      return leftAxisWidth + (idx / (daily.length - 1)) * plotW;
+    }
+
+    // 2. Order bars (in 'combined' or 'orders' mode)
+    if (mode != 'revenue') {
+      final barSlot = daily.length == 1 ? 26.0 : (plotW / daily.length);
+      final barW = (barSlot * 0.52).clamp(4.0, 22.0);
+
+      for (int i = 0; i < daily.length; i++) {
+        final ord = (daily[i]['orders'] as num?)?.toInt() ?? 0;
+        if (ord <= 0) continue;
+        final cx = xFor(i);
+        final frac = (ord / safeMaxOrd).clamp(0.0, 1.0);
+        final bh = (frac * plotH * (mode == 'combined' ? 0.72 : 0.92)).clamp(4.0, plotH);
+        final rect = RRect.fromRectAndCorners(
+          Rect.fromLTWH(cx - barW / 2, baselineY - bh, barW, bh),
+          topLeft: const Radius.circular(4),
+          topRight: const Radius.circular(4),
+        );
+        final isHov = hoveredIndex == i;
+        final barPaint = Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              const Color(0xFF6366F1).withValues(alpha: isHov ? 0.95 : (mode == 'orders' ? 0.85 : 0.45)),
+              const Color(0xFF6366F1).withValues(alpha: mode == 'orders' ? 0.35 : 0.14),
+            ],
+          ).createShader(rect.outerRect);
+        canvas.drawRRect(rect, barPaint);
+      }
+    }
+
+    // 3. Smooth revenue area curve (in 'combined' or 'revenue' mode)
+    if (mode != 'orders') {
+      final pts = <Offset>[];
+      for (int i = 0; i < daily.length; i++) {
+        final rev = (daily[i]['paidValue'] as num?)?.toDouble() ??
+            (daily[i]['revenue'] as num?)?.toDouble() ??
+            0.0;
+        final frac = (rev / safeMaxRev).clamp(0.0, 1.0);
+        pts.add(Offset(xFor(i), baselineY - frac * plotH * 0.92));
+      }
+
+      if (pts.length >= 2) {
+        final linePath = Path()..moveTo(pts.first.dx, pts.first.dy);
+        for (int i = 0; i < pts.length - 1; i++) {
+          final p0 = pts[i];
+          final p1 = pts[i + 1];
+          final midX = (p0.dx + p1.dx) / 2;
+          linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+        }
+
+        final areaPath = Path.from(linePath)
+          ..lineTo(pts.last.dx, baselineY)
+          ..lineTo(pts.first.dx, baselineY)
+          ..close();
+
+        final areaPaint = Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              const Color(0xFF10B981).withValues(alpha: 0.32),
+              const Color(0xFF10B981).withValues(alpha: 0.02),
+            ],
+          ).createShader(Rect.fromLTWH(leftAxisWidth, topPad, plotW, plotH));
+        canvas.drawPath(areaPath, areaPaint);
+
+        final strokePaint = Paint()
+          ..color = const Color(0xFF10B981)
+          ..strokeWidth = 2.5
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round;
+        canvas.drawPath(linePath, strokePaint);
+      }
+
+      // Data dots on active revenue days or hovered point
+      for (int i = 0; i < pts.length; i++) {
+        final rev = (daily[i]['paidValue'] as num?)?.toDouble() ??
+            (daily[i]['revenue'] as num?)?.toDouble() ??
+            0.0;
+        final isHov = hoveredIndex == i;
+        if (rev > 0 || isHov) {
+          if (isHov) {
+            canvas.drawCircle(
+              pts[i],
+              8,
+              Paint()..color = const Color(0xFF10B981).withValues(alpha: 0.22),
+            );
+          }
+          canvas.drawCircle(
+            pts[i],
+            isHov ? 4.5 : 3.5,
+            Paint()..color = const Color(0xFF10B981),
+          );
+          canvas.drawCircle(
+            pts[i],
+            isHov ? 2.0 : 1.5,
+            Paint()..color = Colors.white,
+          );
+        }
+      }
+    }
+
+    // 4. Vertical hover crosshair
+    if (hoveredIndex != null && hoveredIndex! >= 0 && hoveredIndex! < daily.length) {
+      final hx = xFor(hoveredIndex!);
+      final crossPaint = Paint()
+        ..color = const Color(0xFF10B981).withValues(alpha: 0.55)
+        ..strokeWidth = 1.2;
+      double y = topPad;
+      while (y < baselineY) {
+        final nextY = (y + 4).clamp(topPad, baselineY);
+        canvas.drawLine(Offset(hx, y), Offset(hx, nextY), crossPaint);
+        y += 8;
+      }
+    }
+
+    // 5. Smart X-axis date labels (prevent overlap)
+    final maxLabels = (plotW / 56).floor().clamp(2, 10);
+    final step = (daily.length / maxLabels).ceil().clamp(1, daily.length);
+    for (int i = 0; i < daily.length; i++) {
+      final isEdge = i == 0 || i == daily.length - 1;
+      final isTick = i % step == 0;
+      if (!isEdge && !isTick) continue;
+      if (isTick && i != daily.length - 1 && (daily.length - 1 - i) < (step * 0.5)) continue;
+
+      final ds = daily[i]['date']?.toString() ?? '';
+      final shortDate = ds.length >= 10 ? ds.substring(5) : ds;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: shortDate,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: hoveredIndex == i ? FontWeight.w700 : FontWeight.w500,
+            color: hoveredIndex == i ? const Color(0xFF10B981) : textMuted,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = (xFor(i) - tp.width / 2).clamp(leftAxisWidth, leftAxisWidth + plotW - tp.width);
+      tp.paint(canvas, Offset(x, baselineY + 7));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RevenueTrendPainter oldDelegate) {
+    return oldDelegate.daily != daily ||
+        oldDelegate.mode != mode ||
+        oldDelegate.hoveredIndex != hoveredIndex ||
+        oldDelegate.isDark != isDark ||
+        oldDelegate.maxRev != maxRev ||
+        oldDelegate.maxOrd != maxOrd;
   }
 }

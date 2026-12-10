@@ -34,6 +34,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   String? _deviceFilter;
   String _stateFilter = '';
   String _pincodeFilter = '';
+  bool _showFilters = false;
   final TextEditingController _stateCtrl = TextEditingController();
   final TextEditingController _pincodeCtrl = TextEditingController();
   List<Map<String, dynamic>> _campaigns = const [];
@@ -343,13 +344,33 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                     onPressed: _loadAll,
                     icon: const Icon(Icons.refresh_rounded, size: 19),
                   ),
+                  Builder(builder: (_) {
+                    final activeCount = [
+                      _globalChannelFilter,
+                      _orderStatusFilter,
+                      _paymentStatusFilter,
+                      _deviceFilter,
+                      _stateFilter.isNotEmpty ? _stateFilter : null,
+                      _pincodeFilter.isNotEmpty ? _pincodeFilter : null,
+                    ].where((e) => e != null && e.isNotEmpty).length;
+                    return OutlinedButton.icon(
+                      onPressed: () => setState(() => _showFilters = !_showFilters),
+                      icon: Icon(_showFilters ? Icons.filter_list_off_rounded : Icons.filter_list_rounded, size: 16),
+                      label: Text(
+                        activeCount > 0 ? 'Filters ($activeCount)' : 'Filters',
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                    );
+                  }),
                 ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 10),
-        _buildGranularFiltersBar(surface, border, textMuted),
+        if (_showFilters) ...[
+          const SizedBox(height: 10),
+          _buildGranularFiltersBar(surface, border, textMuted),
+        ],
         const SizedBox(height: 14),
 
         // Sub-navigation Tabs
@@ -397,7 +418,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           )
         else
           SizedBox(
-            height: 680,
+            height: 760,
             child: TabBarView(
               controller: _tabController,
               children: [
@@ -430,24 +451,97 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         ? Map<String, dynamic>.from(_overview['previous'] as Map)
         : const <String, dynamic>{};
 
-    Widget kpiCard(String label, String value, String? prevValue, Color accent) {
+    final totalOrders = _int(current['totalOrders']);
+    final paidOrders = _int(current['paidOrders']);
+    final deliveredOrders = _int(current['deliveredOrders']);
+    final cancelledOrders = _int(current['cancelledOrders']);
+    final rtoOrders = _int(current['rtoOrders']);
+    final visitors = _int(current['visitors']);
+    final enquiries = _int(current['enquiries']);
+    final firstTime = _int(current['firstTimeCustomers']);
+    final returning = _int(current['returningCustomers']);
+    final paidVal = _fmtCurrency(current['paidOrderValue']);
+    final delivRev = _fmtCurrency(current['deliveredRevenue']);
+    final aov = _fmtCurrency(current['aov']);
+    final convRate = _fmtPct(current['conversionRate']);
+
+    final topChannel = _channels.isNotEmpty
+        ? (_channels.first['channel']?.toString() ?? 'Direct')
+        : '—';
+
+    Widget summaryCard({
+      required IconData icon,
+      required String title,
+      required String primaryValue,
+      required Color accent,
+      required String explanation,
+      String? secondaryLine,
+      String? prevLine,
+    }) {
       return Container(
-        width: 195,
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: textMuted)),
-            const SizedBox(height: 6),
-            Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w800, color: accent)),
-            if (prevValue != null) ...[
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 17, color: accent),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              primaryValue,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              explanation,
+              style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted),
+            ),
+            if (secondaryLine != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                secondaryLine,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: textPrimary,
+                ),
+              ),
+            ],
+            if (prevLine != null) ...[
               const SizedBox(height: 4),
-              Text('Prev period: $prevValue', style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: textMuted)),
+              Text(
+                prevLine,
+                style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: textMuted),
+              ),
             ],
           ],
         ),
@@ -456,75 +550,102 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
 
     return SingleChildScrollView(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              kpiCard('Delivered Revenue', _fmtCurrency(current['deliveredRevenue']), previous.isNotEmpty ? _fmtCurrency(previous['deliveredRevenue']) : null, const Color(0xFF059669)),
-              kpiCard('Paid Order Value', _fmtCurrency(current['paidOrderValue']), previous.isNotEmpty ? _fmtCurrency(previous['paidOrderValue']) : null, const Color(0xFF059669)),
-              kpiCard('Total Orders', '${_int(current['totalOrders'])}', previous.isNotEmpty ? '${_int(previous['totalOrders'])}' : null, const Color(0xFF2563EB)),
-              kpiCard('Paid Orders', '${_int(current['paidOrders'])}', previous.isNotEmpty ? '${_int(previous['paidOrders'])}' : null, const Color(0xFF059669)),
-              kpiCard('Delivered Orders', '${_int(current['deliveredOrders'])}', previous.isNotEmpty ? '${_int(previous['deliveredOrders'])}' : null, const Color(0xFF0D9488)),
-              kpiCard('Cancelled Orders', '${_int(current['cancelledOrders'])}', previous.isNotEmpty ? '${_int(previous['cancelledOrders'])}' : null, const Color(0xFFDC2626)),
-              kpiCard('RTO Orders', '${_int(current['rtoOrders'])}', previous.isNotEmpty ? '${_int(previous['rtoOrders'])}' : null, const Color(0xFFEA580C)),
-              kpiCard('Total Enquiries / Leads', '${_int(current['enquiries'])}', previous.isNotEmpty ? '${_int(previous['enquiries'])}' : null, const Color(0xFF7C3AED)),
-              kpiCard('Visitors (Tracked)', '${_int(current['visitors'])}', previous.isNotEmpty ? '${_int(previous['visitors'])}' : null, textPrimary),
-              kpiCard('Average Order Value', _fmtCurrency(current['aov']), previous.isNotEmpty ? _fmtCurrency(previous['aov']) : null, const Color(0xFF0284C7)),
-              kpiCard('Order Conversion Rate', _fmtPct(current['conversionRate']), previous.isNotEmpty ? _fmtPct(previous['conversionRate']) : null, const Color(0xFF059669)),
-              kpiCard('New vs Returning', '${_int(current['firstTimeCustomers'])} / ${_int(current['returningCustomers'])}', null, textPrimary),
-            ],
-          ),
-          const SizedBox(height: 18),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: surface,
+              color: const Color(0xFF059669).withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: border),
+              border: Border.all(color: const Color(0xFF059669).withValues(alpha: 0.25)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  'Top Channels Snapshot (Click Channels tab for full breakdown)',
-                  style: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w800, color: textPrimary),
-                ),
-                const SizedBox(height: 10),
-                if (_channels.isEmpty)
-                  Text('No attributed traffic or orders in this date range yet.', style: TextStyle(color: textMuted))
-                else
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: DataTable(
-                      headingRowHeight: 36,
-                      dataRowMinHeight: 38,
-                      dataRowMaxHeight: 42,
-                      columns: const [
-                        DataColumn(label: Text('Channel')),
-                        DataColumn(label: Text('Leads'), numeric: true),
-                        DataColumn(label: Text('Orders'), numeric: true),
-                        DataColumn(label: Text('Paid'), numeric: true),
-                        DataColumn(label: Text('Delivered'), numeric: true),
-                        DataColumn(label: Text('Revenue'), numeric: true),
-                      ],
-                      rows: _channels.take(6).map((c) {
-                        return DataRow(cells: [
-                          DataCell(Text(c['channel']?.toString() ?? 'Direct', style: const TextStyle(fontWeight: FontWeight.w700))),
-                          DataCell(Text('${_int(c['leads'])}')),
-                          DataCell(Text('${_int(c['orders'])}')),
-                          DataCell(Text('${_int(c['paidOrders'])}')),
-                          DataCell(Text('${_int(c['deliveredOrders'])}')),
-                          DataCell(Text(_fmtCurrency(c['paidOrderValue'] ?? c['deliveredRevenue'] ?? c['createdOrderValue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
-                        ]);
-                      }).toList(),
+                const Icon(Icons.insights_rounded, color: Color(0xFF059669), size: 22),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'In this period, $visitors website visitors generated $totalOrders orders ($paidOrders paid, $paidVal total paid value) at a $convRate conversion rate. Top traffic source: $topChannel.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
                     ),
                   ),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, box) {
+              final cols = box.maxWidth >= 1000 ? 4 : (box.maxWidth >= 560 ? 2 : 1);
+              final cardWidth = (box.maxWidth - (12 * (cols - 1))) / cols;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  SizedBox(
+                    width: cardWidth,
+                    child: summaryCard(
+                      icon: Icons.payments_outlined,
+                      title: 'Revenue & Paid Orders',
+                      primaryValue: paidVal,
+                      accent: const Color(0xFF059669),
+                      explanation: '$paidOrders paid orders • Avg order $aov',
+                      secondaryLine: 'Delivered revenue: $delivRev',
+                      prevLine: previous.isNotEmpty
+                          ? 'Prev period: ${_fmtCurrency(previous['paidOrderValue'])}'
+                          : null,
+                    ),
+                  ),
+                  SizedBox(
+                    width: cardWidth,
+                    child: summaryCard(
+                      icon: Icons.shopping_bag_outlined,
+                      title: 'Orders & Fulfilment',
+                      primaryValue: '$totalOrders Orders',
+                      accent: const Color(0xFF2563EB),
+                      explanation: '$deliveredOrders delivered • $cancelledOrders cancelled • $rtoOrders RTO',
+                      secondaryLine: 'Click Orders tab for attribution per order',
+                      prevLine: previous.isNotEmpty
+                          ? 'Prev period: ${_int(previous['totalOrders'])} orders'
+                          : null,
+                    ),
+                  ),
+                  SizedBox(
+                    width: cardWidth,
+                    child: summaryCard(
+                      icon: Icons.trending_up_rounded,
+                      title: 'Traffic & Conversion',
+                      primaryValue: '$visitors Visitors',
+                      accent: const Color(0xFF0284C7),
+                      explanation: 'Order conversion rate: $convRate',
+                      secondaryLine: 'Top source: $topChannel',
+                      prevLine: previous.isNotEmpty
+                          ? 'Prev period: ${_int(previous['visitors'])} visitors'
+                          : null,
+                    ),
+                  ),
+                  SizedBox(
+                    width: cardWidth,
+                    child: summaryCard(
+                      icon: Icons.people_outline_rounded,
+                      title: 'Customers & Enquiries',
+                      primaryValue: '$firstTime New / $returning Repeat',
+                      accent: const Color(0xFF7C3AED),
+                      explanation: 'Customer split on attributed orders',
+                      secondaryLine: '$enquiries partner & bulk enquiries',
+                      prevLine: previous.isNotEmpty
+                          ? 'Prev enquiries: ${_int(previous['enquiries'])}'
+                          : null,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 14),
           _buildOverviewChartsSection(surface, border, textPrimary, textMuted),
         ],
       ),
@@ -2009,42 +2130,123 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       );
     }
 
+    final funnelCard = Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Customer Journey Funnel', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+          const SizedBox(height: 2),
+          Text('How visitors turn into paid & delivered orders', style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted)),
+          const SizedBox(height: 10),
+          funnelBar('Visitors', fVisitors, const Color(0xFF0284C7)),
+          funnelBar('Orders Placed', fOrders, const Color(0xFF7C3AED)),
+          funnelBar('Paid Orders', fPaid, const Color(0xFF059669)),
+          funnelBar('Delivered', fDelivered, const Color(0xFF16A34A)),
+        ],
+      ),
+    );
+
+    final topChannelsCard = Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Where Traffic & Orders Come From', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+                  const SizedBox(height: 2),
+                  Text('Top 5 channels by performance', style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted)),
+                ],
+              ),
+              TextButton(
+                onPressed: () => _tabController.animateTo(2),
+                child: const Text('View All →'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_channels.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text('No channel traffic recorded in this period yet.', style: TextStyle(fontSize: 12, color: textMuted)),
+            )
+          else
+            ..._channels.take(5).map((c) {
+              final ch = c['channel']?.toString() ?? 'Direct';
+              final vis = _int(c['visitors']);
+              final ord = _int(c['orders']);
+              final rev = _fmtCurrency(c['paidOrderValue'] ?? c['deliveredRevenue'] ?? c['createdOrderValue']);
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(ch, style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700, color: textPrimary)),
+                    ),
+                    Text('$vis visits • $ord orders', style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted)),
+                    const SizedBox(width: 12),
+                    Text(rev, style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w800, color: const Color(0xFF059669))),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Conversion Funnel
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Conversion Funnel', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
-              const SizedBox(height: 8),
-              funnelBar('Visitors', fVisitors, const Color(0xFF0284C7)),
-              funnelBar('Orders', fOrders, const Color(0xFF7C3AED)),
-              funnelBar('Paid Orders', fPaid, const Color(0xFF059669)),
-              funnelBar('Delivered', fDelivered, const Color(0xFF16A34A)),
-            ],
-          ),
+        LayoutBuilder(
+          builder: (context, box) {
+            if (box.maxWidth >= 860) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: funnelCard),
+                  const SizedBox(width: 14),
+                  Expanded(child: topChannelsCard),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                funnelCard,
+                const SizedBox(height: 14),
+                topChannelsCard,
+              ],
+            );
+          },
         ),
         const SizedBox(height: 14),
-        // 2. Daily Order & Revenue Trend
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Daily Order & Paid Revenue Trend', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+              const SizedBox(height: 2),
+              Text('Hover any bar to see orders and paid revenue for that day', style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted)),
               const SizedBox(height: 10),
               if (daily.isEmpty)
                 Text('No daily trend data for this range.', style: TextStyle(fontSize: 12, color: textMuted))
@@ -2096,21 +2298,35 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           ),
         ),
         const SizedBox(height: 14),
-        // 3. First-Touch vs Last-Touch Comparison
         Container(
-          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: border),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: ExpansionTile(
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: Text(
+              'Detailed Attribution & Cancellations / RTO Breakdown',
+              style: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w800, color: textPrimary),
+            ),
+            subtitle: Text(
+              'First-Touch vs Last-Touch comparison and cancelled/RTO value by channel',
+              style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textMuted),
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
-              Text('First-Touch vs Last-Touch Attribution', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
-              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('First-Touch vs Last-Touch Attribution', style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w800, color: textPrimary)),
+              ),
+              const SizedBox(height: 6),
               if (touchList.isEmpty)
-                Text('No attributed orders in this period yet.', style: TextStyle(fontSize: 12, color: textMuted))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('No attributed orders in this period yet.', style: TextStyle(fontSize: 12, color: textMuted)),
+                )
               else
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -2133,25 +2349,17 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                     }).toList(),
                   ),
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        // 4. Cancelled & RTO Analysis
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Cancelled & RTO Order Analysis by Channel', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Cancelled & RTO Order Analysis by Channel', style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w800, color: textPrimary)),
+              ),
+              const SizedBox(height: 6),
               if (cancelChannels.isEmpty)
-                Text('Zero cancelled or RTO orders in this period.', style: TextStyle(fontSize: 12, color: textMuted))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Zero cancelled or RTO orders in this period.', style: TextStyle(fontSize: 12, color: textMuted)),
+                )
               else
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,

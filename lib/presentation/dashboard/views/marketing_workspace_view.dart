@@ -41,7 +41,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   Timer? _searchDebounce;
   List<Map<String, dynamic>> _campaigns = const [];
   List<Map<String, dynamic>> _landingPages = const [];
-  List<Map<String, dynamic>> _rules = const [];
   Map<String, dynamic> _deliveriesSummary = const {};
   List<Map<String, dynamic>> _deliveries = const [];
   String? _deliveryTargetFilter;
@@ -226,7 +225,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         _channels = results[1] as List<Map<String, dynamic>>;
         _campaigns = results[2] as List<Map<String, dynamic>>;
         _landingPages = results[3] as List<Map<String, dynamic>>;
-        _rules = results[4] as List<Map<String, dynamic>>;
         _deliveriesSummary = delivSummary;
         _deliveries = delivItems;
         _orders = orderItems;
@@ -275,7 +273,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
 
     final session = context.watch<AuthBloc>().state.session;
     final canExport = (session?.isAdmin ?? false) || (session?.hasPermission('MARKETING_EXPORT') ?? false);
-    final canManageRules = (session?.isAdmin ?? false) || (session?.hasPermission('MARKETING_RULES_MANAGE') ?? false);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -488,7 +485,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               Tab(icon: Icon(Icons.analytics_outlined, size: 16), text: 'Overview'),
               Tab(icon: Icon(Icons.shopping_bag_outlined, size: 16), text: 'Orders'),
               Tab(icon: Icon(Icons.hub_outlined, size: 16), text: 'Traffic & Campaigns'),
-              Tab(icon: Icon(Icons.tune_rounded, size: 16), text: 'Reports & Rules'),
+              Tab(icon: Icon(Icons.download_rounded, size: 16), text: 'Reports'),
               Tab(icon: Icon(Icons.sync_alt_rounded, size: 16), text: 'Ad Platform Sync'),
             ],
           ),
@@ -526,7 +523,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                   textPrimary,
                   textMuted,
                   canExport: canExport,
-                  canManageRules: canManageRules,
                 ),
                 _buildDeliveriesTab(surface, border, textPrimary, textMuted),
               ],
@@ -1091,16 +1087,15 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     Color textPrimary,
     Color textMuted, {
     required bool canExport,
-    required bool canManageRules,
   }) {
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _infoBanner(
-            Icons.tune_rounded,
+            Icons.download_rounded,
             const Color(0xFF059669),
-            'Download Excel-ready CSV reports for orders, traffic channels, or ad campaigns, and review how visitors are automatically grouped into channels.',
+            'Download Excel-ready CSV reports for orders, traffic channels, or ad campaigns.',
             textPrimary,
           ),
           Container(
@@ -1158,69 +1153,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              ElevatedButton.icon(
-                onPressed: (!canExport || _isExporting)
-                    ? null
-                    : () async {
-                        setState(() => _isExporting = true);
-                        try {
-                          await _api.downloadChannelsCsv(
-                            from: _fmtDate(_fromDate),
-                            to: _fmtDate(_toDate),
-                          );
-                        } catch (e) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Channel export failed: $e')),
-                            );
-                          }
-                        } finally {
-                          if (mounted) setState(() => _isExporting = false);
-                        }
-                      },
-                icon: const Icon(Icons.hub_outlined, size: 16),
-                label: const Text('Export Channels CSV'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0284C7),
-                  foregroundColor: Colors.white,
-                ),
-              ),
-              ElevatedButton.icon(
-                onPressed: (!canExport || _isExporting)
-                    ? null
-                    : () async {
-                        setState(() => _isExporting = true);
-                        try {
-                          await _api.downloadCampaignsCsv(
-                            from: _fmtDate(_fromDate),
-                            to: _fmtDate(_toDate),
-                            channel: _campaignChannelFilter,
-                            query: _campaignQuery,
-                          );
-                        } catch (e) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Campaign export failed: $e')),
-                            );
-                          }
-                        } finally {
-                          if (mounted) setState(() => _isExporting = false);
-                        }
-                      },
-                icon: const Icon(Icons.campaign_outlined, size: 16),
-                label: const Text('Export Campaigns CSV'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF7C3AED),
-                  foregroundColor: Colors.white,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -1228,143 +1160,111 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: border),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Channel Classification Priority Rules (13-Tier Engine)',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Channel Performance CSV', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Download visitors, orders, paid revenue, conversion rate, and AOV grouped by channel (Direct, Meta Ads, Google Ads, Organic Search) for ${_fmtDate(_fromDate)} to ${_fmtDate(_toDate)}.',
+                        style: TextStyle(fontSize: 12, color: textMuted),
                       ),
-                    ),
-                    if (canManageRules)
-                      OutlinedButton.icon(
-                        onPressed: _openAddRuleDialog,
-                        icon: const Icon(Icons.add_rounded, size: 16),
-                        label: const Text('Add Custom Rule'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                if (_rules.isEmpty)
-                  Text('Using built-in 13-tier priority rules.', style: TextStyle(color: textMuted))
-                else
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _rules.length,
-                    separatorBuilder: (_, _) => Divider(height: 1, color: border),
-                    itemBuilder: (context, idx) {
-                      final r = _rules[idx];
-                      final isCustom = r['systemDefault'] != true;
-                      return ListTile(
-                        dense: true,
-                        leading: CircleAvatar(
-                          radius: 13,
-                          backgroundColor: const Color(0xFF059669).withValues(alpha: 0.12),
-                          child: Text(
-                            '${r['priority'] ?? idx + 1}',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF059669)),
-                          ),
-                        ),
-                        title: Text(r['channelName']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                        subtitle: Text(
-                          [
-                            if (r['sourcePattern'] != null) 'source: ${r['sourcePattern']}',
-                            if (r['mediumPattern'] != null) 'medium: ${r['mediumPattern']}',
-                            if (r['clickIdKey'] != null) 'clickId: ${r['clickIdKey']}',
-                          ].join(' • '),
-                          style: TextStyle(fontSize: 11.5, color: textMuted),
-                        ),
-                        trailing: (canManageRules && isCustom && r['id'] != null)
-                            ? IconButton(
-                                icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626), size: 18),
-                                onPressed: () async {
-                                  await _api.deleteRule(r['id'].toString());
-                                  _loadAll();
-                                },
-                              )
-                            : Chip(
-                                label: Text(isCustom ? 'Custom' : 'System', style: const TextStyle(fontSize: 10)),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                      );
-                    },
+                    ],
                   ),
+                ),
+                const SizedBox(width: 12),
+                ElevatedButton.icon(
+                  onPressed: (!canExport || _isExporting)
+                      ? null
+                      : () async {
+                          setState(() => _isExporting = true);
+                          try {
+                            await _api.downloadChannelsCsv(
+                              from: _fmtDate(_fromDate),
+                              to: _fmtDate(_toDate),
+                            );
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Channel export failed: $e')),
+                              );
+                            }
+                          } finally {
+                            if (mounted) setState(() => _isExporting = false);
+                          }
+                        },
+                  icon: const Icon(Icons.hub_outlined, size: 16),
+                  label: const Text('Export Channels CSV'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0284C7),
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Campaign Performance CSV', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Download performance breakdown by UTM campaign (source, medium, orders, revenue, conversion rate) for ${_fmtDate(_fromDate)} to ${_fmtDate(_toDate)}.',
+                        style: TextStyle(fontSize: 12, color: textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                ElevatedButton.icon(
+                  onPressed: (!canExport || _isExporting)
+                      ? null
+                      : () async {
+                          setState(() => _isExporting = true);
+                          try {
+                            await _api.downloadCampaignsCsv(
+                              from: _fmtDate(_fromDate),
+                              to: _fmtDate(_toDate),
+                              channel: _campaignChannelFilter,
+                              query: _campaignQuery,
+                            );
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Campaign export failed: $e')),
+                              );
+                            }
+                          } finally {
+                            if (mounted) setState(() => _isExporting = false);
+                          }
+                        },
+                  icon: const Icon(Icons.campaign_outlined, size: 16),
+                  label: const Text('Export Campaigns CSV'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF7C3AED),
+                    foregroundColor: Colors.white,
+                  ),
+                ),
               ],
             ),
           ),
         ],
       ),
     );
-  }
-
-  Future<void> _openAddRuleDialog() async {
-    final priorityCtrl = TextEditingController(text: '8');
-    final channelCtrl = TextEditingController();
-    final sourceCtrl = TextEditingController();
-    final mediumCtrl = TextEditingController();
-    final clickIdCtrl = TextEditingController();
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Custom Classification Rule'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: priorityCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Priority (1-99)', border: OutlineInputBorder(), isDense: true),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: channelCtrl,
-                decoration: const InputDecoration(labelText: 'Channel Name *', border: OutlineInputBorder(), isDense: true),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: sourceCtrl,
-                decoration: const InputDecoration(labelText: 'Source Pattern (regex/substring)', border: OutlineInputBorder(), isDense: true),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: mediumCtrl,
-                decoration: const InputDecoration(labelText: 'Medium Pattern (regex/substring)', border: OutlineInputBorder(), isDense: true),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: clickIdCtrl,
-                decoration: const InputDecoration(labelText: 'Click ID Key (optional)', border: OutlineInputBorder(), isDense: true),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              if (channelCtrl.text.trim().isEmpty) return;
-              await _api.createRule(
-                priority: int.tryParse(priorityCtrl.text.trim()) ?? 8,
-                channelName: channelCtrl.text.trim(),
-                sourcePattern: sourceCtrl.text.trim(),
-                mediumPattern: mediumCtrl.text.trim(),
-                clickIdKey: clickIdCtrl.text.trim(),
-              );
-              if (ctx.mounted) Navigator.of(ctx).pop(true);
-            },
-            child: const Text('Save Rule'),
-          ),
-        ],
-      ),
-    );
-    if (saved == true) _loadAll();
   }
 
   Future<void> _reloadDeliveries() async {

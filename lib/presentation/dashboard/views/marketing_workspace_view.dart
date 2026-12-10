@@ -1487,11 +1487,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       }
     }
 
-    String friendlyEvent(String evName) {
-      if (evName.toLowerCase() == 'purchase') return 'Paid Order Sale';
-      return evName;
-    }
-
     Color statusColor(String status) {
       switch (status.toUpperCase()) {
         case 'SENT':
@@ -1637,79 +1632,130 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                     ),
                   )
                 else
-                  ..._deliveries.map((d) {
-                    final id = d['id']?.toString() ?? '';
-                    final target = d['target']?.toString() ?? '';
-                    final evName = d['eventName']?.toString() ?? '';
-                    final evId = d['eventId']?.toString() ?? '';
-                    final st = d['status']?.toString() ?? '';
-                    final attempts = _int(d['attempts']);
-                    final httpCode = d['lastHttpStatus'];
-                    final err = d['lastError']?.toString() ?? '';
-                    final canRetry = d['canRetry'] == true;
-                    final isRetrying = _retryingDeliveryId == id;
-                    final col = statusColor(st);
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: border),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: col.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              friendlyStatus(st),
-                              style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 11, fontWeight: FontWeight.w800, color: col),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                  ...() {
+                    final grouped = <String, List<Map<String, dynamic>>>{};
+                    for (final d in _deliveries) {
+                      final evId = d['eventId']?.toString() ?? d['id']?.toString() ?? '';
+                      grouped.putIfAbsent(evId, () => <Map<String, dynamic>>[]).add(d);
+                    }
+                    return grouped.entries.map((entry) {
+                      final evId = entry.key;
+                      final cleanOrderNo = evId.startsWith('pur_') ? evId.substring(4) : evId;
+                      final rows = entry.value;
+                      final anyFailed = rows.any((r) {
+                        final s = r['status']?.toString().toUpperCase() ?? '';
+                        return s == 'FAILED' || s == 'DEAD_LETTER';
+                      });
+                      final allSent = rows.every((r) => (r['status']?.toString().toUpperCase() ?? '') == 'SENT');
+                      final overallStatus = allSent ? 'SENT' : (anyFailed ? 'FAILED' : (rows.first['status']?.toString() ?? 'PENDING'));
+                      final overallLabel = allSent ? 'SYNCED' : friendlyStatus(overallStatus);
+                      final overallCol = statusColor(overallStatus);
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
-                                Text(
-                                  '${friendlyTarget(target)} • ${friendlyEvent(evName)} ($evId)',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: textPrimary,
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: overallCol.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    overallLabel,
+                                    style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11, fontWeight: FontWeight.w800, color: overallCol),
                                   ),
                                 ),
-                                Text(
-                                  st.toUpperCase() == 'SENT'
-                                      ? 'Successfully received ($attempts try${attempts == 1 ? '' : 's'})${httpCode != null ? ' • Code $httpCode' : ''}'
-                                      : 'Tried $attempts time${attempts == 1 ? '' : 's'}${httpCode != null ? ' • Code $httpCode' : ''}${err.isNotEmpty ? ' • $err' : ''}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textMuted),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Order #$cleanOrderNo',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: textPrimary,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                          ),
-                          if (canRetry)
-                            OutlinedButton.icon(
-                              onPressed: isRetrying ? null : () => _retryDelivery(id),
-                              icon: isRetrying
-                                  ? const SizedBox(
-                                      width: 13,
-                                      height: 13,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.replay_rounded, size: 15),
-                              label: Text(isRetrying ? 'Retrying...' : 'Retry'),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              children: rows.map((d) {
+                                final id = d['id']?.toString() ?? '';
+                                final target = d['target']?.toString() ?? '';
+                                final st = d['status']?.toString() ?? '';
+                                final httpCode = d['lastHttpStatus'];
+                                final err = d['lastError']?.toString() ?? '';
+                                final canRetry = d['canRetry'] == true;
+                                final isRetrying = _retryingDeliveryId == id;
+                                final col = statusColor(st);
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: col.withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: col.withValues(alpha: 0.25)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        st.toUpperCase() == 'SENT'
+                                            ? Icons.check_circle_outline_rounded
+                                            : Icons.error_outline_rounded,
+                                        size: 14,
+                                        color: col,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          '${friendlyTarget(target)}: ${friendlyStatus(st)}'
+                                          '${httpCode != null ? ' ($httpCode)' : ''}'
+                                          '${st.toUpperCase() != 'SENT' && err.isNotEmpty ? ' • $err' : ''}',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      if (canRetry) ...[
+                                        const SizedBox(width: 8),
+                                        InkWell(
+                                          onTap: isRetrying ? null : () => _retryDelivery(id),
+                                          child: Text(
+                                            isRetrying ? 'Retrying...' : 'Retry',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: const Color(0xFF059669),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
                             ),
-                        ],
-                      ),
-                    );
-                  }),
+                          ],
+                        ),
+                      );
+                    });
+                  }(),
               ],
             ),
           ),

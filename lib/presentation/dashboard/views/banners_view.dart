@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../logic/auth/auth_bloc.dart';
@@ -142,6 +143,54 @@ class _BannersViewState extends State<BannersView> {
     return 'image/jpeg';
   }
 
+  Future<void> _uploadBannerMedia(
+    dynamic api,
+    String bannerId,
+    Uint8List bytes,
+    String fileName,
+  ) async {
+    final ct = _mediaContentType(fileName);
+    final isVideo = _isVideoName(fileName);
+    // Cloud Run has a 32 MB HTTP request body limit; upload videos and large files directly to GCS.
+    if (isVideo || bytes.length > 10 * 1024 * 1024) {
+      final urlRes = await api.post(
+        ApiEndpoints.adminBannerUploadUrl(bannerId),
+        body: {'fileName': fileName, 'contentType': ct},
+        requiresAuth: true,
+      );
+      final data = Map<String, dynamic>.from(urlRes['data'] as Map);
+      final uploadUrl = data['uploadUrl'].toString();
+      final storageUri = data['storageUri'].toString();
+      final resolvedCt = (data['contentType'] ?? ct).toString();
+      final mediaType = (data['mediaType'] ?? (isVideo ? 'VIDEO' : 'IMAGE')).toString();
+
+      final putRes = await http.put(
+        Uri.parse(uploadUrl),
+        headers: {'Content-Type': resolvedCt},
+        body: bytes,
+      );
+      if (putRes.statusCode < 200 || putRes.statusCode >= 300) {
+        throw Exception('Direct storage upload failed (HTTP ${putRes.statusCode})');
+      }
+
+      await api.post(
+        ApiEndpoints.adminBannerConfirmMedia(bannerId),
+        body: {'storageUri': storageUri, 'mediaType': mediaType},
+        requiresAuth: true,
+      );
+      return;
+    }
+
+    await api.postMultipart(
+      ApiEndpoints.adminBannerImage(bannerId),
+      fileFieldName: 'file',
+      fileBytes: bytes,
+      fileName: fileName,
+      contentType: ct,
+      requiresAuth: true,
+    );
+  }
+
   Future<void> _pickAndUploadImage(String bannerId) async {
     try {
       final files = await FilePicker.pickFiles(
@@ -153,19 +202,11 @@ class _BannersViewState extends State<BannersView> {
       final Uint8List bytes = await file.readAsBytes();
       if (bytes.isEmpty) return;
 
-      final contentType = _mediaContentType(file.name);
       final isVideo = _isVideoName(file.name);
 
       if (!mounted) return;
       final api = context.read<OrderBloc>().apiClient;
-      await api.postMultipart(
-        ApiEndpoints.adminBannerImage(bannerId),
-        fileFieldName: 'file',
-        fileBytes: bytes,
-        fileName: file.name,
-        contentType: contentType,
-        requiresAuth: true,
-      );
+      await _uploadBannerMedia(api, bannerId, bytes, file.name);
       await _loadBanners();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -451,15 +492,7 @@ class _BannersViewState extends State<BannersView> {
                           );
                         }
                         if (pickedBytes != null && pickedFileName != null) {
-                          final ct = _mediaContentType(pickedFileName!);
-                          await api.postMultipart(
-                            ApiEndpoints.adminBannerImage(bannerId),
-                            fileFieldName: 'file',
-                            fileBytes: pickedBytes!,
-                            fileName: pickedFileName!,
-                            contentType: ct,
-                            requiresAuth: true,
-                          );
+                          await _uploadBannerMedia(api, bannerId, pickedBytes!, pickedFileName!);
                         }
                         if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
                         await _loadBanners();

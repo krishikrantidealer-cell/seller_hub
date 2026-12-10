@@ -126,21 +126,35 @@ class _BannersViewState extends State<BannersView> {
     }
   }
 
+  bool _isVideoName(String? name) {
+    if (name == null) return false;
+    final lower = name.toLowerCase();
+    return lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.mov');
+  }
+
+  String _mediaContentType(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.mp4')) return 'video/mp4';
+    if (lower.endsWith('.webm')) return 'video/webm';
+    if (lower.endsWith('.mov')) return 'video/quicktime';
+    return 'image/jpeg';
+  }
+
   Future<void> _pickAndUploadImage(String bannerId) async {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm', 'mov'],
       );
       if (files.isEmpty) return;
       final file = files.first;
       final Uint8List bytes = await file.readAsBytes();
       if (bytes.isEmpty) return;
 
-      final lower = file.name.toLowerCase();
-      final contentType = lower.endsWith('.png')
-          ? 'image/png'
-          : (lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+      final contentType = _mediaContentType(file.name);
+      final isVideo = _isVideoName(file.name);
 
       if (!mounted) return;
       final api = context.read<OrderBloc>().apiClient;
@@ -155,10 +169,12 @@ class _BannersViewState extends State<BannersView> {
       await _loadBanners();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            duration: Duration(seconds: 3),
-            content: Text('Banner image uploaded & pushed live to website!'),
-            backgroundColor: Color(0xFF059669),
+          SnackBar(
+            duration: const Duration(seconds: 3),
+            content: Text(isVideo
+                ? 'Banner video uploaded & pushed live to website!'
+                : 'Banner image uploaded & pushed live to website!'),
+            backgroundColor: const Color(0xFF059669),
           ),
         );
       }
@@ -166,7 +182,7 @@ class _BannersViewState extends State<BannersView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Image upload failed: $e'),
+            content: Text('Media upload failed: $e'),
             backgroundColor: const Color(0xFFDC2626),
           ),
         );
@@ -224,6 +240,7 @@ class _BannersViewState extends State<BannersView> {
     final ctaCtrl = TextEditingController(text: existing?['buttonText']?.toString() ?? '');
     final sortCtrl = TextEditingController(text: (existing?['sortOrder'] ?? _banners.length).toString());
     bool isActive = existing?['active'] ?? true;
+    bool isMuted = existing?['muted'] ?? true;
     Uint8List? pickedBytes;
     String? pickedFileName;
     bool saving = false;
@@ -256,7 +273,7 @@ class _BannersViewState extends State<BannersView> {
                         : () async {
                             final files = await FilePicker.pickFiles(
                               type: FileType.custom,
-                              allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+                              allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm', 'mov'],
                             );
                             if (files.isNotEmpty) {
                               final f = files.first;
@@ -269,20 +286,62 @@ class _BannersViewState extends State<BannersView> {
                               }
                             }
                           },
-                    icon: const Icon(Icons.image_outlined, size: 18),
+                    icon: Icon(
+                      _isVideoName(pickedFileName) ? Icons.videocam_outlined : Icons.perm_media_outlined,
+                      size: 18,
+                    ),
                     label: Text(
                       pickedFileName != null
                           ? 'Selected: $pickedFileName'
                           : (existing?['imageUrl'] != null
-                              ? 'Replace Banner Image (Recommended: 1600×500)'
-                              : 'Upload Banner Image * (Recommended: 1600×500)'),
+                              ? 'Replace Banner Image / Video (MP4, WebM, PNG, JPG)'
+                              : 'Upload Banner Image or Video * (MP4, WebM, PNG, JPG)'),
                     ),
                   ),
                   if (pickedBytes != null) ...[
                     const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.memory(pickedBytes!, height: 110, fit: BoxFit.cover),
+                    if (_isVideoName(pickedFileName))
+                      Container(
+                        height: 90,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 34),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Video ready to upload: ${pickedFileName ?? ''}\n(${(pickedBytes!.length / (1024 * 1024)).toStringAsFixed(1)} MB)',
+                                style: const TextStyle(color: Colors.white, fontSize: 12),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: isMuted ? 'Muted by default (click to unmute)' : 'Sound on by default (click to mute)',
+                              onPressed: () => setDlgState(() => isMuted = !isMuted),
+                              icon: Icon(
+                                isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.memory(pickedBytes!, height: 110, fit: BoxFit.cover),
+                      ),
+                  ],
+                  if (_isVideoName(pickedFileName) || (pickedFileName == null && existing?['mediaType'] == 'VIDEO')) ...[
+                    const SizedBox(height: 6),
+                    SwitchListTile(
+                      value: isMuted,
+                      onChanged: saving ? null : (v) => setDlgState(() => isMuted = v),
+                      title: const Text('Mute Video by Default (recommended for autoplay)', style: TextStyle(fontSize: 13)),
+                      contentPadding: EdgeInsets.zero,
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -373,6 +432,7 @@ class _BannersViewState extends State<BannersView> {
                           'buttonText': ctaCtrl.text.trim(),
                           'sortOrder': int.tryParse(sortCtrl.text.trim()) ?? 0,
                           'active': isActive,
+                          'muted': isMuted,
                         };
                         String bannerId;
                         if (existing == null) {
@@ -391,10 +451,7 @@ class _BannersViewState extends State<BannersView> {
                           );
                         }
                         if (pickedBytes != null && pickedFileName != null) {
-                          final lower = pickedFileName!.toLowerCase();
-                          final ct = lower.endsWith('.png')
-                              ? 'image/png'
-                              : (lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+                          final ct = _mediaContentType(pickedFileName!);
                           await api.postMultipart(
                             ApiEndpoints.adminBannerImage(bannerId),
                             fileFieldName: 'file',
@@ -558,6 +615,8 @@ class _BannersViewState extends State<BannersView> {
                 final id = b['id'].toString();
                 final active = b['active'] == true;
                 final imageUrl = b['imageUrl']?.toString() ?? '';
+                final isVideo = (b['mediaType']?.toString().toUpperCase() == 'VIDEO') || _isVideoName(imageUrl);
+                final isMuted = b['muted'] != false;
                 final title = b['title']?.toString() ?? '';
                 final subtitle = b['subtitle']?.toString() ?? '';
                 final displayPos = index + 1;
@@ -594,26 +653,62 @@ class _BannersViewState extends State<BannersView> {
                         ),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: imageUrl.isNotEmpty
-                            ? Image.network(
-                                imageUrl,
+                        child: isVideo
+                            ? Container(
                                 width: 180,
                                 height: 82,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => Container(
-                                  width: 180,
-                                  height: 82,
-                                  color: const Color(0xFFF1F5F9),
-                                  child: const Icon(Icons.broken_image_outlined),
+                                color: const Color(0xFF0F172A),
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 34),
+                                    Positioned(
+                                      top: 6,
+                                      left: 6,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black54,
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'VIDEO',
+                                          style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      bottom: 6,
+                                      right: 6,
+                                      child: Icon(
+                                        isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                                        color: Colors.white70,
+                                        size: 16,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               )
-                            : Container(
-                                width: 180,
-                                height: 82,
-                                color: const Color(0xFFECFDF5),
-                                alignment: Alignment.center,
-                                child: const Icon(Icons.image_outlined, color: Color(0xFF059669)),
-                              ),
+                            : (imageUrl.isNotEmpty
+                                ? Image.network(
+                                    imageUrl,
+                                    width: 180,
+                                    height: 82,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Container(
+                                      width: 180,
+                                      height: 82,
+                                      color: const Color(0xFFF1F5F9),
+                                      child: const Icon(Icons.broken_image_outlined),
+                                    ),
+                                  )
+                                : Container(
+                                    width: 180,
+                                    height: 82,
+                                    color: const Color(0xFFECFDF5),
+                                    alignment: Alignment.center,
+                                    child: const Icon(Icons.image_outlined, color: Color(0xFF059669)),
+                                  )),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -683,7 +778,7 @@ class _BannersViewState extends State<BannersView> {
                           activeThumbColor: const Color(0xFF059669),
                         ),
                         IconButton(
-                          tooltip: 'Upload / Replace Image',
+                          tooltip: 'Upload / Replace Image or Video',
                           onPressed: () => _pickAndUploadImage(id),
                           icon: const Icon(Icons.upload_file_rounded, color: Color(0xFF0284C7)),
                         ),

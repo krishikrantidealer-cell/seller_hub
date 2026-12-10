@@ -58,12 +58,13 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   String? _campaignChannelFilter;
   String _campaignQuery = '';
   final TextEditingController _campaignSearchCtrl = TextEditingController();
+  int _trafficSubTab = 0;
   bool _isExporting = false;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 7, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _api = MarketingApiService(apiClient: InjectionContainer.instance.apiClient);
     _applyPreset('30d', reload: false);
     _loadAll();
@@ -483,9 +484,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
             tabs: const [
               Tab(icon: Icon(Icons.analytics_outlined, size: 16), text: 'Overview'),
               Tab(icon: Icon(Icons.shopping_bag_outlined, size: 16), text: 'Orders'),
-              Tab(icon: Icon(Icons.hub_outlined, size: 16), text: 'Channels'),
-              Tab(icon: Icon(Icons.campaign_outlined, size: 16), text: 'Campaigns'),
-              Tab(icon: Icon(Icons.web_outlined, size: 16), text: 'Landing Pages'),
+              Tab(icon: Icon(Icons.hub_outlined, size: 16), text: 'Traffic & Campaigns'),
               Tab(icon: Icon(Icons.tune_rounded, size: 16), text: 'Reports & Rules'),
               Tab(icon: Icon(Icons.sync_alt_rounded, size: 16), text: 'Ad Platform Sync'),
             ],
@@ -517,9 +516,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               children: [
                 _buildOverviewTab(surface, border, textPrimary, textMuted),
                 _buildOrdersTab(surface, border, textPrimary, textMuted),
-                _buildChannelsTab(surface, border, textPrimary, textMuted),
-                _buildCampaignsTab(surface, border, textPrimary, textMuted),
-                _buildLandingPagesTab(surface, border, textPrimary, textMuted),
+                _buildTrafficAndCampaignsTab(surface, border, textPrimary, textMuted),
                 _buildReportsAndRulesTab(
                   surface,
                   border,
@@ -550,7 +547,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     final cancelledOrders = _int(current['cancelledOrders']);
     final rtoOrders = _int(current['rtoOrders']);
     final visitors = _int(current['visitors']);
-    final enquiries = _int(current['enquiries']);
     final firstTime = _int(current['firstTimeCustomers']);
     final returning = _int(current['returningCustomers']);
     final paidVal = _fmtCurrency(current['paidOrderValue']);
@@ -645,12 +641,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _infoBanner(
-            Icons.tune_rounded,
-            const Color(0xFF059669),
-            'Download Excel-ready CSV reports for orders, traffic channels, or ad campaigns, and review how visitors are automatically grouped into channels.',
-            textPrimary,
-          ),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -730,13 +720,13 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                     width: cardWidth,
                     child: summaryCard(
                       icon: Icons.people_outline_rounded,
-                      title: 'Customers & Enquiries',
+                      title: 'Customer Mix',
                       primaryValue: '$firstTime New / $returning Repeat',
                       accent: const Color(0xFF7C3AED),
-                      explanation: 'Customer split on attributed orders',
-                      secondaryLine: '$enquiries partner & bulk enquiries',
+                      explanation: 'First-time vs repeat buyers',
+                      secondaryLine: 'Average order value: $aov',
                       prevLine: previous.isNotEmpty
-                          ? 'Prev enquiries: ${_int(previous['enquiries'])}'
+                          ? 'Prev period AOV: ${_fmtCurrency(previous['aov'])}'
                           : null,
                     ),
                   ),
@@ -779,6 +769,74 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     );
   }
 
+  Widget _buildTrafficAndCampaignsTab(Color surface, Color border, Color textPrimary, Color textMuted) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(6),
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            children: [
+              for (final item in const [
+                (0, Icons.hub_outlined, 'Traffic Channels'),
+                (1, Icons.campaign_outlined, 'Ad Campaigns'),
+                (2, Icons.web_outlined, 'Landing Pages'),
+              ])
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(() => _trafficSubTab = item.$1),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: _trafficSubTab == item.$1
+                            ? const Color(0xFF059669)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            item.$2,
+                            size: 16,
+                            color: _trafficSubTab == item.$1 ? Colors.white : textMuted,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            item.$3,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _trafficSubTab == item.$1 ? Colors.white : textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _trafficSubTab == 0
+              ? _buildChannelsTab(surface, border, textPrimary, textMuted)
+              : (_trafficSubTab == 1
+                  ? _buildCampaignsTab(surface, border, textPrimary, textMuted)
+                  : _buildLandingPagesTab(surface, border, textPrimary, textMuted)),
+        ),
+      ],
+    );
+  }
+
   Widget _buildChannelsTab(Color surface, Color border, Color textPrimary, Color textMuted) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -813,7 +871,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                           DataColumn(label: Text('Channel')),
                           DataColumn(label: Text('Visits'), numeric: true),
                           DataColumn(label: Text('Customers'), numeric: true),
-                          DataColumn(label: Text('Leads'), numeric: true),
                           DataColumn(label: Text('Orders'), numeric: true),
                           DataColumn(label: Text('Paid'), numeric: true),
                           DataColumn(label: Text('Delivered'), numeric: true),
@@ -828,15 +885,16 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                           final ch = c['channel']?.toString() ?? 'Direct';
                           return DataRow(
                             onSelectChanged: (_) {
-                              setState(() => _campaignChannelFilter = ch);
+                              setState(() {
+                                _campaignChannelFilter = ch;
+                                _trafficSubTab = 1;
+                              });
                               _reloadCampaigns();
-                              _tabController.animateTo(2);
                             },
                             cells: [
                               DataCell(Text(ch, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF7C3AED)))),
                               DataCell(Text('${_int(c['visitors'])}')),
                               DataCell(Text('${_int(c['uniqueCustomers'])}')),
-                              DataCell(Text('${_int(c['leads'])}')),
                               DataCell(Text('${_int(c['orders'])}')),
                               DataCell(Text('${_int(c['paidOrders'])}')),
                               DataCell(Text('${_int(c['deliveredOrders'])}')),
@@ -930,7 +988,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                           DataColumn(label: Text('Channel')),
                           DataColumn(label: Text('Source / Medium')),
                           DataColumn(label: Text('UTM ID')),
-                          DataColumn(label: Text('Leads'), numeric: true),
                           DataColumn(label: Text('Orders'), numeric: true),
                           DataColumn(label: Text('Paid'), numeric: true),
                           DataColumn(label: Text('Delivered'), numeric: true),
@@ -945,7 +1002,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                             DataCell(Text(c['channel']?.toString() ?? 'Direct')),
                             DataCell(Text('${c['utmSource'] ?? '-'} / ${c['utmMedium'] ?? '-'}')),
                             DataCell(Text(c['utmId']?.toString() ?? '-')),
-                            DataCell(Text('${_int(c['leads'])}')),
                             DataCell(Text('${_int(c['orders'])}')),
                             DataCell(Text('${_int(c['paidOrders'])}')),
                             DataCell(Text('${_int(c['deliveredOrders'])}')),
@@ -992,16 +1048,16 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                         columns: const [
                           DataColumn(label: Text('Landing Page URL')),
                           DataColumn(label: Text('Visits'), numeric: true),
-                          DataColumn(label: Text('Leads'), numeric: true),
                           DataColumn(label: Text('Orders'), numeric: true),
                           DataColumn(label: Text('Revenue'), numeric: true),
                           DataColumn(label: Text('Conv %'), numeric: true),
                         ],
                         rows: _landingPages.map((lp) {
+                          final rawUrl = lp['landingPageUrl']?.toString() ?? '/';
+                          final cleanUrl = rawUrl.replaceAll('/#/', '/');
                           return DataRow(cells: [
-                            DataCell(Text(lp['landingPageUrl']?.toString() ?? '/', style: const TextStyle(fontWeight: FontWeight.w600))),
+                            DataCell(Text(cleanUrl, style: const TextStyle(fontWeight: FontWeight.w600))),
                             DataCell(Text('${_int(lp['visitors'])}')),
-                            DataCell(Text('${_int(lp['leads'])}')),
                             DataCell(Text('${_int(lp['orders'])}')),
                             DataCell(Text(_fmtCurrency(lp['deliveredRevenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
                             DataCell(Text(_fmtPct(lp['conversionRate']))),

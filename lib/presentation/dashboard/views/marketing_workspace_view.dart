@@ -837,6 +837,31 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     );
   }
 
+  Widget _channelPill(String channel) {
+    final lower = channel.toLowerCase();
+    final Color color = lower.contains('meta')
+        ? const Color(0xFF2563EB)
+        : (lower.contains('google ads')
+            ? const Color(0xFF059669)
+            : (lower.contains('organic')
+                ? const Color(0xFF0284C7)
+                : (lower.contains('direct')
+                    ? const Color(0xFF7C3AED)
+                    : const Color(0xFFD97706))));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        channel,
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+      ),
+    );
+  }
+
   Widget _buildChannelsTab(Color surface, Color border, Color textPrimary, Color textMuted) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -862,51 +887,80 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           Expanded(
             child: _channels.isEmpty
                 ? Center(child: Text('No channel data for selected period.', style: TextStyle(color: textMuted)))
-                : SingleChildScrollView(
-                    scrollDirection: Axis.vertical,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        columns: const [
-                          DataColumn(label: Text('Channel')),
-                          DataColumn(label: Text('Visits'), numeric: true),
-                          DataColumn(label: Text('Customers'), numeric: true),
-                          DataColumn(label: Text('Orders'), numeric: true),
-                          DataColumn(label: Text('Paid'), numeric: true),
-                          DataColumn(label: Text('Delivered'), numeric: true),
-                          DataColumn(label: Text('Cancelled'), numeric: true),
-                          DataColumn(label: Text('RTO'), numeric: true),
-                          DataColumn(label: Text('Revenue'), numeric: true),
-                          DataColumn(label: Text('AOV'), numeric: true),
-                          DataColumn(label: Text('Conv %'), numeric: true),
-                          DataColumn(label: Text('Avg Days'), numeric: true),
-                        ],
-                        rows: _channels.map((c) {
-                          final ch = c['channel']?.toString() ?? 'Direct';
-                          return DataRow(
-                            onSelectChanged: (_) {
-                              setState(() {
-                                _campaignChannelFilter = ch;
-                                _trafficSubTab = 1;
-                              });
-                              _reloadCampaigns();
-                            },
-                            cells: [
-                              DataCell(Text(ch, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF7C3AED)))),
-                              DataCell(Text('${_int(c['visitors'])}')),
-                              DataCell(Text('${_int(c['uniqueCustomers'])}')),
-                              DataCell(Text('${_int(c['orders'])}')),
-                              DataCell(Text('${_int(c['paidOrders'])}')),
-                              DataCell(Text('${_int(c['deliveredOrders'])}')),
-                              DataCell(Text('${_int(c['cancelledOrders'])}')),
-                              DataCell(Text('${_int(c['rtoOrders'])}')),
-                              DataCell(Text(_fmtCurrency(c['paidOrderValue'] ?? c['deliveredRevenue'] ?? c['createdOrderValue']), style: const TextStyle(fontWeight: FontWeight.w700))),
-                              DataCell(Text(_fmtCurrency(c['aov']))),
-                              DataCell(Text(_fmtPct(c['conversionRate']))),
-                              DataCell(Text(_num(c['avgDaysToConvert']).toStringAsFixed(1))),
-                            ],
-                          );
-                        }).toList(),
+                : LayoutBuilder(
+                    builder: (context, constraints) => Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.vertical,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                            child: DataTable(
+                              showCheckboxColumn: false,
+                              headingRowHeight: 44,
+                              dataRowMinHeight: 48,
+                              dataRowMaxHeight: 54,
+                              horizontalMargin: 18,
+                              columnSpacing: 22,
+                              headingRowColor: WidgetStatePropertyAll(
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFF0F172A)
+                                    : const Color(0xFFF8FAFC),
+                              ),
+                              headingTextStyle: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: textMuted,
+                              ),
+                              columns: const [
+                                DataColumn(label: Text('Channel')),
+                                DataColumn(label: Text('Visits'), numeric: true),
+                                DataColumn(label: Text('Customers'), numeric: true),
+                                DataColumn(label: Text('Orders'), numeric: true),
+                                DataColumn(label: Text('Paid'), numeric: true),
+                                DataColumn(label: Text('Delivered'), numeric: true),
+                                DataColumn(label: Text('Cancelled'), numeric: true),
+                                DataColumn(label: Text('RTO'), numeric: true),
+                                DataColumn(label: Text('Revenue'), numeric: true),
+                                DataColumn(label: Text('AOV'), numeric: true),
+                                DataColumn(label: Text('Conv %'), numeric: true),
+                                DataColumn(label: Text('Avg Days'), numeric: true),
+                              ],
+                              rows: _channels.map((c) {
+                                final ch = c['channel']?.toString() ?? 'Direct';
+                                return DataRow(
+                                  onSelectChanged: (_) {
+                                    setState(() {
+                                      _campaignChannelFilter = ch;
+                                      _trafficSubTab = 1;
+                                    });
+                                    _reloadCampaigns();
+                                  },
+                                  cells: [
+                                    DataCell(_channelPill(ch)),
+                                    DataCell(Text('${_int(c['visitors'])}')),
+                                    DataCell(Text('${_int(c['uniqueCustomers'])}')),
+                                    DataCell(Text('${_int(c['orders'])}')),
+                                    DataCell(Text('${_int(c['paidOrders'])}')),
+                                    DataCell(Text('${_int(c['deliveredOrders'])}')),
+                                    DataCell(Text('${_int(c['cancelledOrders'])}')),
+                                    DataCell(Text('${_int(c['rtoOrders'])}')),
+                                    DataCell(Text(_fmtCurrency(c['paidOrderValue'] ?? c['deliveredRevenue'] ?? c['createdOrderValue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                                    DataCell(Text(_fmtCurrency(c['aov']))),
+                                    DataCell(Text(_fmtPct(c['conversionRate']))),
+                                    DataCell(Text(_num(c['avgDaysToConvert']).toStringAsFixed(1))),
+                                  ],
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -987,39 +1041,69 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           Expanded(
             child: _campaigns.isEmpty
                 ? Center(child: Text('No campaign attribution records found.', style: TextStyle(color: textMuted)))
-                : SingleChildScrollView(
-                    scrollDirection: Axis.vertical,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        columns: const [
-                          DataColumn(label: Text('Campaign')),
-                          DataColumn(label: Text('Channel')),
-                          DataColumn(label: Text('Source / Medium')),
-                          DataColumn(label: Text('UTM ID')),
-                          DataColumn(label: Text('Orders'), numeric: true),
-                          DataColumn(label: Text('Paid'), numeric: true),
-                          DataColumn(label: Text('Delivered'), numeric: true),
-                          DataColumn(label: Text('Cancelled'), numeric: true),
-                          DataColumn(label: Text('RTO'), numeric: true),
-                          DataColumn(label: Text('Revenue'), numeric: true),
-                          DataColumn(label: Text('AOV'), numeric: true),
-                        ],
-                        rows: _campaigns.map((c) {
-                          return DataRow(cells: [
-                            DataCell(Text(c['utmCampaign']?.toString() ?? '(not set)', style: const TextStyle(fontWeight: FontWeight.w700))),
-                            DataCell(Text(c['channel']?.toString() ?? 'Direct')),
-                            DataCell(Text('${c['utmSource'] ?? '-'} / ${c['utmMedium'] ?? '-'}')),
-                            DataCell(Text(c['utmId']?.toString() ?? '-')),
-                            DataCell(Text('${_int(c['orders'])}')),
-                            DataCell(Text('${_int(c['paidOrders'])}')),
-                            DataCell(Text('${_int(c['deliveredOrders'])}')),
-                            DataCell(Text('${_int(c['cancelledOrders'])}')),
-                            DataCell(Text('${_int(c['rtoOrders'])}')),
-                            DataCell(Text(_fmtCurrency(c['paidOrderValue'] ?? c['deliveredRevenue'] ?? c['createdOrderValue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
-                            DataCell(Text(_fmtCurrency(c['aov']))),
-                          ]);
-                        }).toList(),
+                : LayoutBuilder(
+                    builder: (context, constraints) => Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.vertical,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                            child: DataTable(
+                              showCheckboxColumn: false,
+                              headingRowHeight: 44,
+                              dataRowMinHeight: 48,
+                              dataRowMaxHeight: 54,
+                              horizontalMargin: 18,
+                              columnSpacing: 22,
+                              headingRowColor: WidgetStatePropertyAll(
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFF0F172A)
+                                    : const Color(0xFFF8FAFC),
+                              ),
+                              headingTextStyle: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: textMuted,
+                              ),
+                              columns: const [
+                                DataColumn(label: Text('Campaign')),
+                                DataColumn(label: Text('Channel')),
+                                DataColumn(label: Text('Source / Medium')),
+                                DataColumn(label: Text('UTM ID')),
+                                DataColumn(label: Text('Orders'), numeric: true),
+                                DataColumn(label: Text('Paid'), numeric: true),
+                                DataColumn(label: Text('Delivered'), numeric: true),
+                                DataColumn(label: Text('Cancelled'), numeric: true),
+                                DataColumn(label: Text('RTO'), numeric: true),
+                                DataColumn(label: Text('Revenue'), numeric: true),
+                                DataColumn(label: Text('AOV'), numeric: true),
+                              ],
+                              rows: _campaigns.map((c) {
+                                final ch = c['channel']?.toString() ?? 'Direct';
+                                return DataRow(cells: [
+                                  DataCell(Text(c['utmCampaign']?.toString() ?? '(not set)', style: const TextStyle(fontWeight: FontWeight.w700))),
+                                  DataCell(_channelPill(ch)),
+                                  DataCell(Text('${c['utmSource'] ?? '-'} / ${c['utmMedium'] ?? '-'}')),
+                                  DataCell(Text(c['utmId']?.toString() ?? '-')),
+                                  DataCell(Text('${_int(c['orders'])}')),
+                                  DataCell(Text('${_int(c['paidOrders'])}')),
+                                  DataCell(Text('${_int(c['deliveredOrders'])}')),
+                                  DataCell(Text('${_int(c['cancelledOrders'])}')),
+                                  DataCell(Text('${_int(c['rtoOrders'])}')),
+                                  DataCell(Text(_fmtCurrency(c['paidOrderValue'] ?? c['deliveredRevenue'] ?? c['createdOrderValue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                                  DataCell(Text(_fmtCurrency(c['aov']))),
+                                ]);
+                              }).toList(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1049,29 +1133,58 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           Expanded(
             child: _landingPages.isEmpty
                 ? Center(child: Text('No landing page visits recorded yet.', style: TextStyle(color: textMuted)))
-                : SingleChildScrollView(
-                    scrollDirection: Axis.vertical,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        columns: const [
-                          DataColumn(label: Text('Landing Page URL')),
-                          DataColumn(label: Text('Visits'), numeric: true),
-                          DataColumn(label: Text('Orders'), numeric: true),
-                          DataColumn(label: Text('Revenue'), numeric: true),
-                          DataColumn(label: Text('Conv %'), numeric: true),
-                        ],
-                        rows: _landingPages.map((lp) {
-                          final rawUrl = lp['landingPageUrl']?.toString() ?? '/';
-                          final cleanUrl = rawUrl.replaceAll('/#/', '/');
-                          return DataRow(cells: [
-                            DataCell(Text(cleanUrl, style: const TextStyle(fontWeight: FontWeight.w600))),
-                            DataCell(Text('${_int(lp['visitors'])}')),
-                            DataCell(Text('${_int(lp['orders'])}')),
-                            DataCell(Text(_fmtCurrency(lp['deliveredRevenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
-                            DataCell(Text(_fmtPct(lp['conversionRate']))),
-                          ]);
-                        }).toList(),
+                : LayoutBuilder(
+                    builder: (context, constraints) => Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.vertical,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                            child: DataTable(
+                              showCheckboxColumn: false,
+                              headingRowHeight: 44,
+                              dataRowMinHeight: 48,
+                              dataRowMaxHeight: 54,
+                              horizontalMargin: 18,
+                              columnSpacing: 22,
+                              headingRowColor: WidgetStatePropertyAll(
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFF0F172A)
+                                    : const Color(0xFFF8FAFC),
+                              ),
+                              headingTextStyle: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: textMuted,
+                              ),
+                              columns: const [
+                                DataColumn(label: Text('Landing Page URL')),
+                                DataColumn(label: Text('Visits'), numeric: true),
+                                DataColumn(label: Text('Orders'), numeric: true),
+                                DataColumn(label: Text('Revenue'), numeric: true),
+                                DataColumn(label: Text('Conv %'), numeric: true),
+                              ],
+                              rows: _landingPages.map((lp) {
+                                final rawUrl = lp['landingPageUrl']?.toString() ?? '/';
+                                final cleanUrl = rawUrl.replaceAll('/#/', '/');
+                                return DataRow(cells: [
+                                  DataCell(Text(cleanUrl, style: const TextStyle(fontWeight: FontWeight.w600))),
+                                  DataCell(Text('${_int(lp['visitors'])}')),
+                                  DataCell(Text('${_int(lp['orders'])}')),
+                                  DataCell(Text(_fmtCurrency(lp['deliveredRevenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                                  DataCell(Text(_fmtPct(lp['conversionRate']))),
+                                ]);
+                              }).toList(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),

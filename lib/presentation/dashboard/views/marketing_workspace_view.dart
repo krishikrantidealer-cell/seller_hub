@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -37,6 +38,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   bool _showFilters = false;
   final TextEditingController _stateCtrl = TextEditingController();
   final TextEditingController _pincodeCtrl = TextEditingController();
+  Timer? _searchDebounce;
   List<Map<String, dynamic>> _campaigns = const [];
   List<Map<String, dynamic>> _landingPages = const [];
   List<Map<String, dynamic>> _rules = const [];
@@ -72,6 +74,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _tabController.dispose();
     _campaignSearchCtrl.dispose();
     _ordersSearchCtrl.dispose();
@@ -941,16 +944,24 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SizedBox(
-                width: 260,
+                width: 300,
                 child: TextField(
                   controller: _campaignSearchCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'Search campaign / source / ID...',
-                    prefixIcon: Icon(Icons.search, size: 18),
+                  decoration: InputDecoration(
+                    hintText: 'Search campaign, source, or ID...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
                     isDense: true,
-                    border: OutlineInputBorder(),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   ),
+                  onChanged: (v) {
+                    _searchDebounce?.cancel();
+                    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+                      _campaignQuery = v.trim();
+                      _reloadCampaigns();
+                    });
+                  },
                   onSubmitted: (v) {
+                    _searchDebounce?.cancel();
                     _campaignQuery = v.trim();
                     _reloadCampaigns();
                   },
@@ -973,13 +984,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                     _reloadCampaigns();
                   },
                 ),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  _campaignQuery = _campaignSearchCtrl.text.trim();
-                  _reloadCampaigns();
-                },
-                child: const Text('Apply'),
               ),
             ],
           ),
@@ -1836,15 +1840,23 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               SizedBox(
-                width: 260,
+                width: 300,
                 child: TextField(
                   controller: _ordersSearchCtrl,
+                  onChanged: (v) {
+                    _searchDebounce?.cancel();
+                    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+                      _ordersQuery = v.trim();
+                      _reloadOrders(page: 0);
+                    });
+                  },
                   onSubmitted: (v) {
+                    _searchDebounce?.cancel();
                     _ordersQuery = v.trim();
                     _reloadOrders(page: 0);
                   },
                   decoration: InputDecoration(
-                    hintText: 'Search order #, customer, campaign, state...',
+                    hintText: 'Search order #, customer, campaign...',
                     prefixIcon: const Icon(Icons.search_rounded, size: 18),
                     isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -1852,7 +1864,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                 ),
               ),
               SizedBox(
-                width: 190,
+                width: 200,
                 child: DropdownButtonFormField<String?>(
                   initialValue: _ordersChannelFilter,
                   isDense: true,
@@ -1869,17 +1881,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                     _reloadOrders(page: 0);
                   },
                 ),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  _ordersQuery = _ordersSearchCtrl.text.trim();
-                  _reloadOrders(page: 0);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF059669),
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text('Apply'),
               ),
               Text(
                 '$_ordersTotal order${_ordersTotal == 1 ? '' : 's'} • Click any order to inspect full source details',
@@ -2308,8 +2309,8 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                                 kvRow('Last Referrer', lt['referrerUrl']),
                               ]),
                               section('6. Device, Browser & Location', [
-                                kvRow('Device Type', data['deviceType']),
-                                kvRow('Browser', data['browser']),
+                                kvRow('Device Type', (data['deviceType']?.toString().toLowerCase() == 'unknown') ? null : data['deviceType']),
+                                kvRow('Browser', (data['browser']?.toString().toLowerCase() == 'unknown') ? null : data['browser']),
                                 kvRow('In-App Browser', data['inAppBrowser']),
                                 kvRow('State', data['state']),
                                 kvRow('Pincode', data['pincode']),

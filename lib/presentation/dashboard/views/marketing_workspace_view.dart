@@ -312,37 +312,90 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                 ],
               ),
               Wrap(
-                spacing: 6,
-                runSpacing: 6,
+                spacing: 8,
+                runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  for (final entry in const [
-                    ('today', 'Today'),
-                    ('yesterday', 'Yesterday'),
-                    ('7d', '7D'),
-                    ('30d', '30D'),
-                    ('this_month', 'This Month'),
-                    ('last_month', 'Last Month'),
-                  ])
-                    ChoiceChip(
-                      label: Text(entry.$2, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                      selected: _datePreset == entry.$1,
-                      onSelected: (_) => _applyPreset(entry.$1),
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: border),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: _pickCustomRange,
-                    icon: const Icon(Icons.date_range_rounded, size: 15),
-                    label: Text(
-                      _datePreset == 'custom'
-                          ? '${_fmtDate(_fromDate)} → ${_fmtDate(_toDate)}'
-                          : 'Custom',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    child: Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        for (final entry in const [
+                          ('today', 'Today'),
+                          ('yesterday', 'Yesterday'),
+                          ('7d', '7D'),
+                          ('30d', '30D'),
+                          ('this_month', 'This Month'),
+                          ('last_month', 'Last Month'),
+                        ])
+                          InkWell(
+                            borderRadius: BorderRadius.circular(7),
+                            onTap: () => _applyPreset(entry.$1),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: _datePreset == entry.$1
+                                    ? const Color(0xFF059669)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: Text(
+                                entry.$2,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _datePreset == entry.$1 ? Colors.white : textMuted,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Refresh Data',
-                    onPressed: _loadAll,
-                    icon: const Icon(Icons.refresh_rounded, size: 19),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: _pickCustomRange,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _datePreset == 'custom'
+                            ? const Color(0xFF059669).withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: _datePreset == 'custom' ? const Color(0xFF059669) : border,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.date_range_rounded,
+                            size: 15,
+                            color: _datePreset == 'custom' ? const Color(0xFF059669) : textMuted,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _datePreset == 'custom'
+                                ? '${_fmtDate(_fromDate)} → ${_fmtDate(_toDate)}'
+                                : 'Custom',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: _datePreset == 'custom' ? const Color(0xFF059669) : textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                   Builder(builder: (_) {
                     final activeCount = [
@@ -353,15 +406,55 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                       _stateFilter.isNotEmpty ? _stateFilter : null,
                       _pincodeFilter.isNotEmpty ? _pincodeFilter : null,
                     ].where((e) => e != null && e.isNotEmpty).length;
-                    return OutlinedButton.icon(
-                      onPressed: () => setState(() => _showFilters = !_showFilters),
-                      icon: Icon(_showFilters ? Icons.filter_list_off_rounded : Icons.filter_list_rounded, size: 16),
-                      label: Text(
-                        activeCount > 0 ? 'Filters ($activeCount)' : 'Filters',
-                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    final active = _showFilters || activeCount > 0;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(9),
+                      onTap: () => setState(() => _showFilters = !_showFilters),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? const Color(0xFF059669).withValues(alpha: 0.14)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: active ? const Color(0xFF059669) : border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _showFilters ? Icons.filter_list_off_rounded : Icons.filter_list_rounded,
+                              size: 15,
+                              color: active ? const Color(0xFF059669) : textMuted,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              activeCount > 0 ? 'Filters ($activeCount)' : 'Filters',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: active ? const Color(0xFF059669) : textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   }),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: _loadAll,
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: border),
+                      ),
+                      child: Icon(Icons.refresh_rounded, size: 17, color: textMuted),
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -552,6 +645,12 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _infoBanner(
+            Icons.tune_rounded,
+            const Color(0xFF059669),
+            'Download Excel-ready CSV reports for orders, traffic channels, or ad campaigns, and review how visitors are automatically grouped into channels.',
+            textPrimary,
+          ),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -652,6 +751,34 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     );
   }
 
+  Widget _infoBanner(IconData icon, Color accent, String message, Color textPrimary) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: accent.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: accent, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildChannelsTab(Color surface, Color border, Color textPrimary, Color textMuted) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -663,8 +790,14 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _infoBanner(
+            Icons.hub_outlined,
+            const Color(0xFF7C3AED),
+            'Compare where your visitors and sales come from (Meta Ads, Google Ads, Google Search, Direct, WhatsApp). Click any row to view its specific ad campaigns.',
+            textPrimary,
+          ),
           Text(
-            'Channel Performance (Click any row to inspect its campaigns)',
+            'Traffic Source Performance',
             style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: textPrimary),
           ),
           const SizedBox(height: 10),
@@ -737,6 +870,12 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _infoBanner(
+            Icons.campaign_outlined,
+            const Color(0xFF059669),
+            'Shows performance for individual ad campaigns (from utm_campaign links in Meta Ads or Google Ads). Campaigns appear automatically once shoppers click your ads.',
+            textPrimary,
+          ),
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -833,34 +972,47 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: border),
       ),
-      child: _landingPages.isEmpty
-          ? Center(child: Text('No landing page attribution data yet.', style: TextStyle(color: textMuted)))
-          : SingleChildScrollView(
-              scrollDirection: Axis.vertical,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columns: const [
-                    DataColumn(label: Text('Landing Page URL')),
-                    DataColumn(label: Text('Visits'), numeric: true),
-                    DataColumn(label: Text('Leads'), numeric: true),
-                    DataColumn(label: Text('Orders'), numeric: true),
-                    DataColumn(label: Text('Revenue'), numeric: true),
-                    DataColumn(label: Text('Conv %'), numeric: true),
-                  ],
-                  rows: _landingPages.map((lp) {
-                    return DataRow(cells: [
-                      DataCell(Text(lp['landingPageUrl']?.toString() ?? '/', style: const TextStyle(fontWeight: FontWeight.w600))),
-                      DataCell(Text('${_int(lp['visitors'])}')),
-                      DataCell(Text('${_int(lp['leads'])}')),
-                      DataCell(Text('${_int(lp['orders'])}')),
-                      DataCell(Text(_fmtCurrency(lp['deliveredRevenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
-                      DataCell(Text(_fmtPct(lp['conversionRate']))),
-                    ]);
-                  }).toList(),
-                ),
-              ),
-            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _infoBanner(
+            Icons.web_outlined,
+            const Color(0xFF0284C7),
+            'Shows which pages on ebskrishidukaan.com shoppers land on first, and how often those pages turn into orders.',
+            textPrimary,
+          ),
+          Expanded(
+            child: _landingPages.isEmpty
+                ? Center(child: Text('No landing page visits recorded yet.', style: TextStyle(color: textMuted)))
+                : SingleChildScrollView(
+                    scrollDirection: Axis.vertical,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        columns: const [
+                          DataColumn(label: Text('Landing Page URL')),
+                          DataColumn(label: Text('Visits'), numeric: true),
+                          DataColumn(label: Text('Leads'), numeric: true),
+                          DataColumn(label: Text('Orders'), numeric: true),
+                          DataColumn(label: Text('Revenue'), numeric: true),
+                          DataColumn(label: Text('Conv %'), numeric: true),
+                        ],
+                        rows: _landingPages.map((lp) {
+                          return DataRow(cells: [
+                            DataCell(Text(lp['landingPageUrl']?.toString() ?? '/', style: const TextStyle(fontWeight: FontWeight.w600))),
+                            DataCell(Text('${_int(lp['visitors'])}')),
+                            DataCell(Text('${_int(lp['leads'])}')),
+                            DataCell(Text('${_int(lp['orders'])}')),
+                            DataCell(Text(_fmtCurrency(lp['deliveredRevenue']), style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)))),
+                            DataCell(Text(_fmtPct(lp['conversionRate']))),
+                          ]);
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -876,6 +1028,12 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _infoBanner(
+            Icons.tune_rounded,
+            const Color(0xFF059669),
+            'Download Excel-ready CSV reports for orders, traffic channels, or ad campaigns, and review how visitors are automatically grouped into channels.',
+            textPrimary,
+          ),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -1527,6 +1685,12 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _infoBanner(
+            Icons.shopping_bag_outlined,
+            const Color(0xFF2563EB),
+            'Every order along with where the customer came from (Meta Ads, Google Ads, Organic Search, Direct). Click any order row to inspect its full journey.',
+            textPrimary,
+          ),
           Wrap(
             spacing: 10,
             runSpacing: 10,

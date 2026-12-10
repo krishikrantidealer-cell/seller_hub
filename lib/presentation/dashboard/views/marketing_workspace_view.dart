@@ -1882,7 +1882,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                 child: const Text('Apply'),
               ),
               Text(
-                '$_ordersTotal order${_ordersTotal == 1 ? '' : 's'} • Click any row for Shopify-style Attribution Details',
+                '$_ordersTotal order${_ordersTotal == 1 ? '' : 's'} • Click any order to inspect full source details',
                 style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textMuted),
               ),
             ],
@@ -1901,70 +1901,150 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
             )
           else
             Expanded(
-              child: SingleChildScrollView(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    showCheckboxColumn: false,
-                    headingTextStyle: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: textMuted,
-                    ),
-                    dataTextStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textPrimary),
-                    columns: const [
-                      DataColumn(label: Text('Order #')),
-                      DataColumn(label: Text('Customer')),
-                      DataColumn(label: Text('Date')),
-                      DataColumn(label: Text('Value'), numeric: true),
-                      DataColumn(label: Text('Status')),
-                      DataColumn(label: Text('Channel')),
-                      DataColumn(label: Text('Campaign')),
-                      DataColumn(label: Text('First -> Last Touch')),
-                      DataColumn(label: Text('Device')),
-                    ],
-                    rows: _orders.map((row) {
-                      final orderId = row['orderId']?.toString() ?? '';
-                      final orderNo = row['orderNumber']?.toString() ?? orderId;
-                      final cust = row['customerName']?.toString() ?? 'Customer';
-                      final placed = _fmtShortTimestamp(row['placedAt']?.toString());
-                      final val = (row['orderValue'] as num?)?.toDouble() ?? 0.0;
-                      final status = row['orderStatus']?.toString() ?? '';
-                      final payStatus = row['paymentStatus']?.toString() ?? '';
-                      final ch = row['channel']?.toString() ?? 'Unattributed';
-                      final camp = row['utmCampaign']?.toString() ?? '';
-                      final ft = row['firstTouchChannel']?.toString() ?? ch;
-                      final lt = row['lastTouchChannel']?.toString() ?? ch;
-                      final dev = row['deviceType']?.toString() ?? '';
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final isDark = Theme.of(context).brightness == Brightness.dark;
+                    final headerBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+                    return SingleChildScrollView(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minWidth: box.maxWidth),
+                          child: DataTable(
+                            showCheckboxColumn: false,
+                            columnSpacing: 24,
+                            horizontalMargin: 16,
+                            headingRowHeight: 42,
+                            dataRowMinHeight: 48,
+                            dataRowMaxHeight: 54,
+                            headingRowColor: WidgetStatePropertyAll(headerBg),
+                            dividerThickness: 1,
+                            headingTextStyle: GoogleFonts.plusJakartaSans(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: textMuted,
+                            ),
+                            dataTextStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textPrimary),
+                            columns: const [
+                              DataColumn(label: Text('Order #')),
+                              DataColumn(label: Text('Customer')),
+                              DataColumn(label: Text('Date')),
+                              DataColumn(label: Text('Value'), numeric: true),
+                              DataColumn(label: Text('Status')),
+                              DataColumn(label: Text('Channel')),
+                              DataColumn(label: Text('Campaign')),
+                              DataColumn(label: Text('Journey')),
+                              DataColumn(label: Text('Device')),
+                              DataColumn(label: Text('')),
+                            ],
+                            rows: _orders.map((row) {
+                              final orderId = row['orderId']?.toString() ?? '';
+                              final orderNo = row['orderNumber']?.toString() ?? orderId;
+                              final cust = row['customerName']?.toString() ?? 'Customer';
+                              final placed = _fmtShortTimestamp(row['placedAt']?.toString());
+                              final val = (row['orderValue'] as num?)?.toDouble() ?? 0.0;
+                              final status = row['orderStatus']?.toString() ?? '';
+                              final payStatus = row['paymentStatus']?.toString() ?? '';
+                              final ch = row['channel']?.toString() ?? 'Unattributed';
+                              final camp = row['utmCampaign']?.toString() ?? '';
+                              final ft = row['firstTouchChannel']?.toString() ?? ch;
+                              final lt = row['lastTouchChannel']?.toString() ?? ch;
+                              final rawDev = (row['deviceType']?.toString() ?? '').trim();
+                              final dev = (rawDev.isEmpty || rawDev.toLowerCase() == 'unknown')
+                                  ? '—'
+                                  : '${rawDev[0].toUpperCase()}${rawDev.substring(1)}';
 
-                      return DataRow(
-                        onSelectChanged: orderId.isEmpty
-                            ? null
-                            : (_) => _openOrderAttributionDrawer(
+                              final stUpper = status.toUpperCase();
+                              final stColor = stUpper == 'DELIVERED'
+                                  ? const Color(0xFF059669)
+                                  : (stUpper == 'CANCELLED'
+                                      ? const Color(0xFFDC2626)
+                                      : const Color(0xFFD97706));
+
+                              final chColor = ch == 'Direct'
+                                  ? const Color(0xFF0284C7)
+                                  : (ch.contains('Meta')
+                                      ? const Color(0xFF7C3AED)
+                                      : const Color(0xFF059669));
+
+                              void openDrawer() {
+                                if (orderId.isEmpty) return;
+                                _openOrderAttributionDrawer(
                                   orderId: orderId,
                                   orderNumber: orderNo,
                                   surface: surface,
                                   border: border,
                                   textPrimary: textPrimary,
                                   textMuted: textMuted,
-                                ),
-                        cells: [
-                          DataCell(Text(
-                            orderNo,
-                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF059669)),
-                          )),
-                          DataCell(Text(cust)),
-                          DataCell(Text(placed)),
-                          DataCell(Text('₹${val.toStringAsFixed(0)}')),
-                          DataCell(Text('$status${payStatus.isNotEmpty ? ' • $payStatus' : ''}')),
-                          DataCell(Text(ch, style: const TextStyle(fontWeight: FontWeight.w700))),
-                          DataCell(Text(camp.isEmpty ? '—' : camp)),
-                          DataCell(Text(ft == lt ? ft : '$ft -> $lt')),
-                          DataCell(Text(dev.isEmpty ? '—' : dev)),
-                        ],
-                      );
-                    }).toList(),
-                  ),
+                                );
+                              }
+
+                              return DataRow(
+                                onSelectChanged: orderId.isEmpty ? null : (_) => openDrawer(),
+                                cells: [
+                                  DataCell(Text(
+                                    orderNo,
+                                    style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF059669)),
+                                  )),
+                                  DataCell(Text(cust, style: const TextStyle(fontWeight: FontWeight.w600))),
+                                  DataCell(Text(placed, style: TextStyle(color: textMuted, fontSize: 12))),
+                                  DataCell(Text(
+                                    '₹${val.toStringAsFixed(0)}',
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  )),
+                                  DataCell(Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: stColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      '$status${payStatus.isNotEmpty ? ' • $payStatus' : ''}',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: stColor,
+                                      ),
+                                    ),
+                                  )),
+                                  DataCell(Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: chColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      ch,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: chColor,
+                                      ),
+                                    ),
+                                  )),
+                                  DataCell(Text(camp.isEmpty ? '—' : camp)),
+                                  DataCell(Text(ft == lt ? ft : '$ft → $lt')),
+                                  DataCell(Text(dev)),
+                                  DataCell(
+                                    TextButton(
+                                      onPressed: orderId.isEmpty ? null : openDrawer,
+                                      child: const Text('Details →'),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),

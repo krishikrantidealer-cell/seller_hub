@@ -394,7 +394,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
               Tab(icon: Icon(Icons.campaign_outlined, size: 16), text: 'Campaigns'),
               Tab(icon: Icon(Icons.web_outlined, size: 16), text: 'Landing Pages'),
               Tab(icon: Icon(Icons.tune_rounded, size: 16), text: 'Reports & Rules'),
-              Tab(icon: Icon(Icons.sync_alt_rounded, size: 16), text: 'Webhooks & CAPI'),
+              Tab(icon: Icon(Icons.sync_alt_rounded, size: 16), text: 'Ad Platform Sync'),
             ],
           ),
         ),
@@ -1201,12 +1201,13 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     final deadLetter = _int(_deliveriesSummary['deadLetter']);
     final skipped = _int(_deliveriesSummary['skipped']);
 
-    Widget statPill(String label, int val, Color color) {
+    Widget statPill(String label, String helper, int val, Color color) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        width: 175,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: border),
         ),
         child: Column(
@@ -1214,14 +1215,50 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
           children: [
             Text(label,
                 style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11, fontWeight: FontWeight.w600, color: textMuted)),
+                    fontSize: 11.5, fontWeight: FontWeight.w700, color: textPrimary)),
             const SizedBox(height: 4),
             Text('$val',
                 style: GoogleFonts.plusJakartaSans(
-                    fontSize: 18, fontWeight: FontWeight.w800, color: color)),
+                    fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+            const SizedBox(height: 2),
+            Text(helper,
+                style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: textMuted)),
           ],
         ),
       );
+    }
+
+    String friendlyTarget(String target) {
+      switch (target.toUpperCase()) {
+        case 'META_CAPI':
+          return 'Meta Ads (Facebook / IG)';
+        case 'GA4_MP':
+          return 'Google Analytics (GA4)';
+        default:
+          return target;
+      }
+    }
+
+    String friendlyStatus(String status) {
+      switch (status.toUpperCase()) {
+        case 'SENT':
+          return 'DELIVERED';
+        case 'FAILED':
+          return 'FAILED';
+        case 'PENDING':
+          return 'WAITING';
+        case 'DEAD_LETTER':
+          return 'NEEDS ATTENTION';
+        case 'SKIPPED':
+          return 'NOT CONFIGURED';
+        default:
+          return status;
+      }
+    }
+
+    String friendlyEvent(String evName) {
+      if (evName.toLowerCase() == 'purchase') return 'Paid Order Sale';
+      return evName;
     }
 
     Color statusColor(String status) {
@@ -1229,8 +1266,10 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         case 'SENT':
           return const Color(0xFF059669);
         case 'FAILED':
+        case 'DEAD_LETTER':
           return const Color(0xFFDC2626);
         case 'SKIPPED':
+        case 'PENDING':
           return const Color(0xFFD97706);
         default:
           return textMuted;
@@ -1241,15 +1280,40 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0284C7).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF0284C7).withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.sync_alt_rounded, color: Color(0xFF0284C7), size: 22),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Whenever a customer places a paid order, the system automatically notifies Meta Ads and Google Analytics so your ad campaigns know which ads brought sales. If a send fails, it retries automatically — or you can click Retry below.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
-              statPill('Total Events', total, textPrimary),
-              statPill('Sent (OK)', sent, const Color(0xFF059669)),
-              statPill('Pending Retry', pendingRetry, const Color(0xFFD97706)),
-              statPill('Dead-Letter (>=5)', deadLetter, const Color(0xFFDC2626)),
-              statPill('Skipped', skipped, textMuted),
+              statPill('Total Sales Synced', 'Orders reported to ad platforms', total, textPrimary),
+              statPill('Delivered OK', 'Received by Meta / Google', sent, const Color(0xFF059669)),
+              statPill('Waiting to Retry', 'System will retry automatically', pendingRetry, const Color(0xFFD97706)),
+              statPill('Needs Attention', 'Failed 5+ times — click Retry', deadLetter, const Color(0xFFDC2626)),
+              statPill('Not Configured', 'Old orders before token setup', skipped, textMuted),
             ],
           ),
           const SizedBox(height: 14),
@@ -1269,7 +1333,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      'Outgoing Conversion Deliveries (Meta CAPI & GA4 MP)',
+                      'Order Sync History (Meta Ads & Google Analytics)',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
@@ -1278,11 +1342,11 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                     ),
                     DropdownButton<String?>(
                       value: _deliveryTargetFilter,
-                      hint: const Text('Target: All'),
+                      hint: const Text('Platform: All'),
                       items: const [
-                        DropdownMenuItem(value: null, child: Text('Target: All')),
-                        DropdownMenuItem(value: 'META_CAPI', child: Text('META_CAPI')),
-                        DropdownMenuItem(value: 'GA4_MP', child: Text('GA4_MP')),
+                        DropdownMenuItem(value: null, child: Text('Platform: All')),
+                        DropdownMenuItem(value: 'META_CAPI', child: Text('Meta Ads (Facebook/IG)')),
+                        DropdownMenuItem(value: 'GA4_MP', child: Text('Google Analytics (GA4)')),
                       ],
                       onChanged: (v) {
                         setState(() => _deliveryTargetFilter = v);
@@ -1294,9 +1358,9 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                       hint: const Text('Status: All'),
                       items: const [
                         DropdownMenuItem(value: null, child: Text('Status: All')),
-                        DropdownMenuItem(value: 'SENT', child: Text('SENT')),
-                        DropdownMenuItem(value: 'FAILED', child: Text('FAILED')),
-                        DropdownMenuItem(value: 'SKIPPED', child: Text('SKIPPED')),
+                        DropdownMenuItem(value: 'SENT', child: Text('Delivered')),
+                        DropdownMenuItem(value: 'FAILED', child: Text('Failed')),
+                        DropdownMenuItem(value: 'SKIPPED', child: Text('Not Configured')),
                       ],
                       onChanged: (v) {
                         setState(() => _deliveryStatusFilter = v);
@@ -1316,7 +1380,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                     padding: const EdgeInsets.symmetric(vertical: 28),
                     child: Center(
                       child: Text(
-                        'No conversion delivery logs yet. Logs appear here automatically when orders trigger Meta CAPI or GA4 MP.',
+                        'No order sync records yet. As soon as a customer completes a paid order, you will see here whether Meta Ads and Google Analytics received it.',
                         style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textMuted),
                       ),
                     ),
@@ -1350,7 +1414,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              st,
+                              friendlyStatus(st),
                               style: GoogleFonts.plusJakartaSans(
                                   fontSize: 11, fontWeight: FontWeight.w800, color: col),
                             ),
@@ -1361,7 +1425,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '$target • $evName ($evId)',
+                                  '${friendlyTarget(target)} • ${friendlyEvent(evName)} ($evId)',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
@@ -1369,7 +1433,9 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                                   ),
                                 ),
                                 Text(
-                                  'Attempts: $attempts${httpCode != null ? ' • HTTP $httpCode' : ''}${err.isNotEmpty ? ' • $err' : ''}',
+                                  st.toUpperCase() == 'SENT'
+                                      ? 'Successfully received ($attempts try${attempts == 1 ? '' : 's'})${httpCode != null ? ' • Code $httpCode' : ''}'
+                                      : 'Tried $attempts time${attempts == 1 ? '' : 's'}${httpCode != null ? ' • Code $httpCode' : ''}${err.isNotEmpty ? ' • $err' : ''}',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textMuted),

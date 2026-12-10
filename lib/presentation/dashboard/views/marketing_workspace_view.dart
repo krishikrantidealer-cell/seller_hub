@@ -568,6 +568,7 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
       String? prevLine,
     }) {
       return Container(
+        constraints: const BoxConstraints(minHeight: 168),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: surface,
@@ -955,15 +956,23 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                   },
                 ),
               ),
-              DropdownButton<String>(
-                value: _campaignChannelFilter ?? 'All',
-                items: channelOptions
-                    .map((c) => DropdownMenuItem(value: c, child: Text('Channel: $c')))
-                    .toList(),
-                onChanged: (v) {
-                  setState(() => _campaignChannelFilter = (v == null || v == 'All') ? null : v);
-                  _reloadCampaigns();
-                },
+              SizedBox(
+                width: 210,
+                child: DropdownButtonFormField<String>(
+                  initialValue: channelOptions.contains(_campaignChannelFilter) ? _campaignChannelFilter! : 'All',
+                  isDense: true,
+                  decoration: InputDecoration(
+                    labelText: 'Channel',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  items: channelOptions
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: (v) {
+                    setState(() => _campaignChannelFilter = (v == null || v == 'All') ? null : v);
+                    _reloadCampaigns();
+                  },
+                ),
               ),
               ElevatedButton(
                 onPressed: () {
@@ -1415,9 +1424,10 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     final deadLetter = _int(_deliveriesSummary['deadLetter']);
     final skipped = _int(_deliveriesSummary['skipped']);
 
-    Widget statPill(String label, String helper, int val, Color color) {
+    Widget statPill(String label, String helper, int val, Color color, double width) {
       return Container(
-        width: 175,
+        width: width,
+        height: 112,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: surface,
@@ -1426,17 +1436,24 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label,
-                style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11.5, fontWeight: FontWeight.w700, color: textPrimary)),
-            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11.5, fontWeight: FontWeight.w700, color: textPrimary),
+            ),
             Text('$val',
                 style: GoogleFonts.plusJakartaSans(
-                    fontSize: 20, fontWeight: FontWeight.w800, color: color)),
-            const SizedBox(height: 2),
-            Text(helper,
-                style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: textMuted)),
+                    fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+            Text(
+              helper,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: textMuted),
+            ),
           ],
         ),
       );
@@ -1519,16 +1536,22 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
             ),
           ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              statPill('Total Sales Synced', 'Orders reported to ad platforms', total, textPrimary),
-              statPill('Delivered OK', 'Received by Meta / Google', sent, const Color(0xFF059669)),
-              statPill('Waiting to Retry', 'System will retry automatically', pendingRetry, const Color(0xFFD97706)),
-              statPill('Needs Attention', 'Failed 5+ times — click Retry', deadLetter, const Color(0xFFDC2626)),
-              statPill('Not Configured', 'Old orders before token setup', skipped, textMuted),
-            ],
+          LayoutBuilder(
+            builder: (context, box) {
+              final cols = box.maxWidth >= 900 ? 5 : (box.maxWidth >= 520 ? 3 : 2);
+              final cardWidth = (box.maxWidth - (12 * (cols - 1))) / cols;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  statPill('Total Sales Synced', 'Orders reported to ad platforms', total, textPrimary, cardWidth),
+                  statPill('Delivered OK', 'Received by Meta & Google', sent, const Color(0xFF059669), cardWidth),
+                  statPill('Waiting to Retry', 'System will retry automatically', pendingRetry, const Color(0xFFD97706), cardWidth),
+                  statPill('Needs Attention', 'Failed 5+ times — click Retry', deadLetter, const Color(0xFFDC2626), cardWidth),
+                  statPill('Not Configured', 'Old orders before token setup', skipped, textMuted, cardWidth),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 14),
           Container(
@@ -1554,32 +1577,46 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                         color: textPrimary,
                       ),
                     ),
-                    DropdownButton<String?>(
-                      value: _deliveryTargetFilter,
-                      hint: const Text('Platform: All'),
-                      items: const [
-                        DropdownMenuItem(value: null, child: Text('Platform: All')),
-                        DropdownMenuItem(value: 'META_CAPI', child: Text('Meta Ads (Facebook/IG)')),
-                        DropdownMenuItem(value: 'GA4_MP', child: Text('Google Analytics (GA4)')),
-                      ],
-                      onChanged: (v) {
-                        setState(() => _deliveryTargetFilter = v);
-                        _reloadDeliveries();
-                      },
+                    SizedBox(
+                      width: 215,
+                      child: DropdownButtonFormField<String?>(
+                        initialValue: _deliveryTargetFilter,
+                        isDense: true,
+                        decoration: InputDecoration(
+                          labelText: 'Platform',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: null, child: Text('All Platforms')),
+                          DropdownMenuItem(value: 'META_CAPI', child: Text('Meta Ads (Facebook/IG)')),
+                          DropdownMenuItem(value: 'GA4_MP', child: Text('Google Analytics (GA4)')),
+                        ],
+                        onChanged: (v) {
+                          setState(() => _deliveryTargetFilter = v);
+                          _reloadDeliveries();
+                        },
+                      ),
                     ),
-                    DropdownButton<String?>(
-                      value: _deliveryStatusFilter,
-                      hint: const Text('Status: All'),
-                      items: const [
-                        DropdownMenuItem(value: null, child: Text('Status: All')),
-                        DropdownMenuItem(value: 'SENT', child: Text('Delivered')),
-                        DropdownMenuItem(value: 'FAILED', child: Text('Failed')),
-                        DropdownMenuItem(value: 'SKIPPED', child: Text('Not Configured')),
-                      ],
-                      onChanged: (v) {
-                        setState(() => _deliveryStatusFilter = v);
-                        _reloadDeliveries();
-                      },
+                    SizedBox(
+                      width: 175,
+                      child: DropdownButtonFormField<String?>(
+                        initialValue: _deliveryStatusFilter,
+                        isDense: true,
+                        decoration: InputDecoration(
+                          labelText: 'Status',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: null, child: Text('All Statuses')),
+                          DropdownMenuItem(value: 'SENT', child: Text('Delivered')),
+                          DropdownMenuItem(value: 'FAILED', child: Text('Failed')),
+                          DropdownMenuItem(value: 'SKIPPED', child: Text('Not Configured')),
+                        ],
+                        onChanged: (v) {
+                          setState(() => _deliveryStatusFilter = v);
+                          _reloadDeliveries();
+                        },
+                      ),
                     ),
                     OutlinedButton.icon(
                       onPressed: _reloadDeliveries,

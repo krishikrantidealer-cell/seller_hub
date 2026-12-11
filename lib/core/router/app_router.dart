@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../logic/auth/auth_bloc.dart';
@@ -7,6 +8,16 @@ import '../../presentation/dashboard/views/dashboard_view.dart';
 import 'route_names.dart';
 
 class AppRouter {
+  static Page<void> _dashPage(int navIndex, {int catalogSubTab = 0}) {
+    return NoTransitionPage<void>(
+      key: const ValueKey('seller_hub_dashboard_shell'),
+      child: DashboardView(
+        initialNavIndex: navIndex,
+        initialCatalogSubTab: catalogSubTab,
+      ),
+    );
+  }
+
   static final GoRouter router = GoRouter(
     initialLocation: RouteNames.login,
     redirect: (context, state) {
@@ -29,7 +40,67 @@ class AppRouter {
       GoRoute(
         path: RouteNames.dashboard,
         name: 'dashboard',
-        builder: (context, state) => const DashboardView(),
+        pageBuilder: (context, state) => _dashPage(0),
+      ),
+      GoRoute(
+        path: RouteNames.catalog,
+        name: 'catalog',
+        pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 0),
+      ),
+      GoRoute(
+        path: RouteNames.collections,
+        name: 'collections',
+        pageBuilder: (context, state) => _dashPage(2, catalogSubTab: 1),
+      ),
+      GoRoute(
+        path: RouteNames.categories,
+        name: 'categories',
+        pageBuilder: (context, state) => _dashPage(3, catalogSubTab: 2),
+      ),
+      GoRoute(
+        path: RouteNames.banners,
+        name: 'banners',
+        pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 3),
+      ),
+      GoRoute(
+        path: RouteNames.merchandising,
+        name: 'merchandising',
+        pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 4),
+      ),
+      GoRoute(
+        path: RouteNames.sellers,
+        name: 'users',
+        pageBuilder: (context, state) => _dashPage(4),
+      ),
+      GoRoute(
+        path: RouteNames.orders,
+        name: 'orders',
+        pageBuilder: (context, state) => _dashPage(5),
+      ),
+      GoRoute(
+        path: RouteNames.customers,
+        name: 'customers',
+        pageBuilder: (context, state) => _dashPage(6),
+      ),
+      GoRoute(
+        path: RouteNames.accessControl,
+        name: 'access-control',
+        pageBuilder: (context, state) => _dashPage(7),
+      ),
+      GoRoute(
+        path: RouteNames.partnerLeads,
+        name: 'partner-leads',
+        pageBuilder: (context, state) => _dashPage(8),
+      ),
+      GoRoute(
+        path: RouteNames.bulkEnquiries,
+        name: 'bulk-enquiries',
+        pageBuilder: (context, state) => _dashPage(9),
+      ),
+      GoRoute(
+        path: RouteNames.marketing,
+        name: 'marketing',
+        pageBuilder: (context, state) => _dashPage(10),
       ),
     ],
   );

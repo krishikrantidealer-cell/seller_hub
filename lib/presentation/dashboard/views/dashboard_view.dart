@@ -49,7 +49,14 @@ import 'package:seller_hub/presentation/dashboard/widgets/dashboard_sidebar.dart
 import 'package:seller_hub/presentation/dashboard/widgets/dashboard_top_app_bar.dart';
 
 class DashboardView extends StatefulWidget {
-  const DashboardView({super.key});
+  final int initialNavIndex;
+  final int initialCatalogSubTab;
+
+  const DashboardView({
+    super.key,
+    this.initialNavIndex = 0,
+    this.initialCatalogSubTab = 0,
+  });
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -86,6 +93,8 @@ class _DashboardViewState extends State<DashboardView> {
   @override
   void initState() {
     super.initState();
+    _selectedNavIndex = widget.initialNavIndex;
+    _catalogSubTabIndex = widget.initialCatalogSubTab;
     final initialSession = context.read<AuthBloc>().state.session;
     if (initialSession != null &&
         !initialSession.isAdmin &&
@@ -118,6 +127,32 @@ class _DashboardViewState extends State<DashboardView> {
   void dispose() {
     WebSocketService().disconnect();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialNavIndex != oldWidget.initialNavIndex ||
+        widget.initialCatalogSubTab != oldWidget.initialCatalogSubTab) {
+      final session = context.read<AuthBloc>().state.session;
+      var target = widget.initialNavIndex;
+      if (session != null &&
+          !session.isAdmin &&
+          !_isNavIndexPermitted(target, session)) {
+        target = _firstPermittedNavIndex(session) ?? target;
+      }
+      setState(() {
+        _selectedNavIndex = target;
+        _catalogSubTabIndex = widget.initialCatalogSubTab;
+        _viewingProduct = null;
+        _openInEditMode = false;
+        _isAddingProduct = false;
+        _viewingSeller = null;
+        _viewingOrder = null;
+        _viewingCustomer = null;
+        _isCreatingOrderForCustomer = false;
+      });
+    }
   }
 
   @override
@@ -522,6 +557,7 @@ class _DashboardViewState extends State<DashboardView> {
           _openInEditMode = false;
           _isAddingProduct = false;
         });
+        context.go(RouteNames.routeForCatalogSubTab(tabIndex));
       },
       productsCount: totalProductsCount,
       collectionsCount: collectionsCount,
@@ -960,6 +996,7 @@ class _DashboardViewState extends State<DashboardView> {
       _viewingCustomer = null;
       _isCreatingOrderForCustomer = false;
     });
+    context.go(RouteNames.routeForNav(targetIndex, catalogSubTab: _catalogSubTabIndex));
   }
 
 

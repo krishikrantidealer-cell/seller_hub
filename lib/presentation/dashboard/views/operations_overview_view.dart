@@ -1230,69 +1230,107 @@ class _OperationsOverviewViewState extends State<OperationsOverviewView> {
           ),
           const SizedBox(height: 10),
           Container(
-            height: 112,
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+            height: 156,
+            padding: const EdgeInsets.fromLTRB(10, 12, 12, 8),
             decoration: BoxDecoration(
               color: insetSurface,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: borderColor),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(7, (i) {
-                final ratio = maxGmv > 0
-                    ? (dayGmv[i] / maxGmv)
-                    : (maxCount > 0 ? dayCounts[i] / maxCount : 0.0);
-                final barH = 10.0 + (ratio * 44.0);
-                final isToday = i == 6;
-                final hovered = _hoveredBarIdx == i;
-                return Expanded(
-                  child: MouseRegion(
-                    onEnter: (_) => setState(() => _hoveredBarIdx = i),
-                    onExit: (_) {
-                      if (_hoveredBarIdx == i) setState(() => _hoveredBarIdx = null);
-                    },
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
+            child: LayoutBuilder(
+              builder: (context, chartCons) {
+                const double leftAxisW = 42;
+                const double rightPad = 8;
+                final double plotW = (chartCons.maxWidth - leftAxisW - rightPad).clamp(80.0, 2000.0);
+
+                void handleHover(Offset pos) {
+                  final dx = pos.dx - leftAxisW;
+                  if (dx < 0 || dx > plotW) {
+                    if (_hoveredBarIdx != null) setState(() => _hoveredBarIdx = null);
+                    return;
+                  }
+                  final idx = ((dx / plotW) * 7).floor().clamp(0, 6);
+                  if (_hoveredBarIdx != idx) setState(() => _hoveredBarIdx = idx);
+                }
+
+                double? tipLeft;
+                if (_hoveredBarIdx != null) {
+                  final slotW = plotW / 7;
+                  final cx = leftAxisW + (_hoveredBarIdx! + 0.5) * slotW;
+                  tipLeft = (cx - 64).clamp(leftAxisW, chartCons.maxWidth - 136);
+                }
+
+                return MouseRegion(
+                  onHover: (e) => handleHover(e.localPosition),
+                  onExit: (_) {
+                    if (_hoveredBarIdx != null) setState(() => _hoveredBarIdx = null);
+                  },
+                  child: GestureDetector(
+                    onTapDown: (d) => handleHover(d.localPosition),
+                    child: Stack(
+                      clipBehavior: Clip.none,
                       children: [
-                        Text(
-                          '${dayCounts[i]}',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            color: hovered || isToday
-                                ? const Color(0xFF059669)
-                                : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
+                        CustomPaint(
+                          size: Size(chartCons.maxWidth, chartCons.maxHeight),
+                          painter: _SevenDaySalesPainter(
+                            dayCounts: dayCounts,
+                            dayGmv: dayGmv,
+                            days: days,
+                            dayNames: dayNames,
+                            maxGmv: maxGmv,
+                            maxCount: maxCount,
+                            hoveredIndex: _hoveredBarIdx,
+                            isDark: isDark,
+                            borderColor: borderColor,
+                            leftAxisWidth: leftAxisW,
+                            rightPadding: rightPad,
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          width: hovered ? 22 : 17,
-                          height: barH,
-                          decoration: BoxDecoration(
-                            color: isToday || hovered
-                                ? const Color(0xFF059669)
-                                : const Color(0xFF059669).withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(4),
+                        if (_hoveredBarIdx != null && tipLeft != null)
+                          Positioned(
+                            left: tipLeft,
+                            top: 2,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 132,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0B1220).withValues(alpha: 0.95),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.45)),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.28),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _hoveredBarIdx == 6
+                                          ? 'Today (${days[6].day}/${days[6].month})'
+                                          : '${dayNames[days[_hoveredBarIdx!].weekday - 1]} • ${days[_hoveredBarIdx!].day}/${days[_hoveredBarIdx!].month}',
+                                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${dayCounts[_hoveredBarIdx!]} orders • ${_formatInr(dayGmv[_hoveredBarIdx!])}',
+                                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFF34D399)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          isToday ? 'Now' : dayNames[days[i].weekday - 1],
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 9.5,
-                            fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
-                            color: isToday
-                                ? (isDark ? Colors.white : const Color(0xFF0F172A))
-                                : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                          ),
-                        ),
                       ],
                     ),
                   ),
                 );
-              }),
+              },
             ),
           ),
           const SizedBox(height: 14),
@@ -2129,5 +2167,195 @@ class _LiveVisitorsScreenState extends State<_LiveVisitorsScreen> {
         ],
       ),
     );
+  }
+}
+
+class _SevenDaySalesPainter extends CustomPainter {
+  final List<int> dayCounts;
+  final List<double> dayGmv;
+  final List<DateTime> days;
+  final List<String> dayNames;
+  final double maxGmv;
+  final int maxCount;
+  final int? hoveredIndex;
+  final bool isDark;
+  final Color borderColor;
+  final double leftAxisWidth;
+  final double rightPadding;
+
+  _SevenDaySalesPainter({
+    required this.dayCounts,
+    required this.dayGmv,
+    required this.days,
+    required this.dayNames,
+    required this.maxGmv,
+    required this.maxCount,
+    required this.hoveredIndex,
+    required this.isDark,
+    required this.borderColor,
+    required this.leftAxisWidth,
+    required this.rightPadding,
+  });
+
+  String _compactVal(double v) {
+    if (v >= 100000) return '₹${(v / 100000).toStringAsFixed(1)}L';
+    if (v >= 1000) return '₹${(v / 1000).toStringAsFixed(1)}k';
+    return '₹${v.round()}';
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double topPad = 10;
+    const double bottomPad = 22;
+    final double plotW = (size.width - leftAxisWidth - rightPadding).clamp(20.0, size.width);
+    final double plotH = (size.height - topPad - bottomPad).clamp(20.0, size.height);
+    final double baselineY = topPad + plotH;
+
+    final mutedColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final gridPaint = Paint()
+      ..color = borderColor.withValues(alpha: isDark ? 0.5 : 0.75)
+      ..strokeWidth = 1;
+
+    final double safeMax = maxGmv > 0 ? maxGmv : (maxCount > 0 ? maxCount * 500.0 : 1000.0);
+
+    // 1. Dashed gridlines + Y-axis labels
+    const int steps = 3;
+    for (int i = 0; i <= steps; i++) {
+      final frac = i / steps;
+      final y = baselineY - frac * plotH;
+      double x = leftAxisWidth;
+      while (x < leftAxisWidth + plotW) {
+        final nextX = (x + 4.0).clamp(leftAxisWidth, leftAxisWidth + plotW);
+        canvas.drawLine(Offset(x, y), Offset(nextX, y), gridPaint);
+        x += 8.0;
+      }
+      final tp = TextPainter(
+        text: TextSpan(
+          text: maxGmv > 0 ? _compactVal(safeMax * frac) : (i == 0 ? '₹0' : _compactVal(safeMax * frac)),
+          style: TextStyle(fontSize: 9.5, color: mutedColor, fontWeight: FontWeight.w500),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(leftAxisWidth - tp.width - 6, y - tp.height / 2));
+    }
+
+    final slotW = plotW / 7;
+    double xFor(int i) => leftAxisWidth + (i + 0.5) * slotW;
+
+    // 2. Gradient bars
+    final barW = (slotW * 0.42).clamp(10.0, 24.0);
+    for (int i = 0; i < 7; i++) {
+      final val = maxGmv > 0 ? dayGmv[i] : dayCounts[i].toDouble();
+      final ratio = maxGmv > 0
+          ? (val / safeMax).clamp(0.0, 1.0)
+          : (maxCount > 0 ? (dayCounts[i] / maxCount).clamp(0.0, 1.0) : 0.0);
+      final bh = ratio > 0 ? (ratio * plotH * 0.88).clamp(5.0, plotH) : 3.0;
+      final cx = xFor(i);
+      final isHov = hoveredIndex == i;
+      final isToday = i == 6;
+
+      final rrect = RRect.fromRectAndCorners(
+        Rect.fromLTWH(cx - barW / 2, baselineY - bh, barW, bh),
+        topLeft: const Radius.circular(4),
+        topRight: const Radius.circular(4),
+      );
+      final barPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: ratio > 0
+              ? [
+                  const Color(0xFF10B981).withValues(alpha: isHov || isToday ? 0.95 : 0.55),
+                  const Color(0xFF059669).withValues(alpha: isHov || isToday ? 0.35 : 0.14),
+                ]
+              : [
+                  borderColor.withValues(alpha: isHov || isToday ? 0.9 : 0.45),
+                  borderColor.withValues(alpha: 0.15),
+                ],
+        ).createShader(rrect.outerRect);
+      canvas.drawRRect(rrect, barPaint);
+    }
+
+    // 3. Smooth emerald trend line + area overlay
+    final pts = <Offset>[];
+    for (int i = 0; i < 7; i++) {
+      final ratio = maxGmv > 0
+          ? (dayGmv[i] / safeMax).clamp(0.0, 1.0)
+          : (maxCount > 0 ? (dayCounts[i] / maxCount).clamp(0.0, 1.0) : 0.0);
+      pts.add(Offset(xFor(i), baselineY - ratio * plotH * 0.88));
+    }
+
+    final linePath = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (int i = 0; i < pts.length - 1; i++) {
+      final p0 = pts[i];
+      final p1 = pts[i + 1];
+      final midX = (p0.dx + p1.dx) / 2;
+      linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+    }
+
+    final areaPath = Path.from(linePath)
+      ..lineTo(pts.last.dx, baselineY)
+      ..lineTo(pts.first.dx, baselineY)
+      ..close();
+
+    canvas.drawPath(
+      areaPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            const Color(0xFF10B981).withValues(alpha: 0.22),
+            const Color(0xFF10B981).withValues(alpha: 0.01),
+          ],
+        ).createShader(Rect.fromLTWH(leftAxisWidth, topPad, plotW, plotH)),
+    );
+
+    canvas.drawPath(
+      linePath,
+      Paint()
+        ..color = const Color(0xFF10B981)
+        ..strokeWidth = 2.0
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // 4. Data dots & X-axis labels
+    for (int i = 0; i < 7; i++) {
+      final isHov = hoveredIndex == i;
+      final isToday = i == 6;
+      if (isHov || isToday || dayCounts[i] > 0) {
+        if (isHov) {
+          canvas.drawCircle(pts[i], 7, Paint()..color = const Color(0xFF10B981).withValues(alpha: 0.25));
+        }
+        canvas.drawCircle(pts[i], isHov ? 4.0 : 3.0, Paint()..color = const Color(0xFF10B981));
+        canvas.drawCircle(pts[i], isHov ? 1.8 : 1.3, Paint()..color = Colors.white);
+      }
+
+      final label = isToday ? 'Today' : dayNames[days[i].weekday - 1];
+      final tp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: (isToday || isHov) ? FontWeight.w800 : FontWeight.w600,
+            color: isHov
+                ? const Color(0xFF10B981)
+                : (isToday ? (isDark ? Colors.white : const Color(0xFF0F172A)) : mutedColor),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(xFor(i) - tp.width / 2, baselineY + 6));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SevenDaySalesPainter old) {
+    return old.dayCounts != dayCounts ||
+        old.dayGmv != dayGmv ||
+        old.hoveredIndex != hoveredIndex ||
+        old.isDark != isDark ||
+        old.maxGmv != maxGmv;
   }
 }

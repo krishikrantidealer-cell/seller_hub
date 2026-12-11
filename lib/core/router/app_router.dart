@@ -8,12 +8,19 @@ import '../../presentation/dashboard/views/dashboard_view.dart';
 import 'route_names.dart';
 
 class AppRouter {
-  static Page<void> _dashPage(int navIndex, {int catalogSubTab = 0}) {
+  static Page<void> _dashPage(
+    int navIndex, {
+    int catalogSubTab = 0,
+    int marketingTab = 0,
+    String? detailId,
+  }) {
     return NoTransitionPage<void>(
       key: const ValueKey('seller_hub_dashboard_shell'),
       child: DashboardView(
         initialNavIndex: navIndex,
         initialCatalogSubTab: catalogSubTab,
+        initialMarketingTab: marketingTab,
+        detailId: detailId,
       ),
     );
   }
@@ -68,9 +75,24 @@ class AppRouter {
         pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 4),
       ),
       GoRoute(
+        path: '${RouteNames.catalog}/add-product',
+        name: 'catalog-add-product',
+        pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 0, detailId: 'new'),
+      ),
+      GoRoute(
+        path: '${RouteNames.catalog}/product/:id',
+        name: 'catalog-product-detail',
+        pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 0, detailId: state.pathParameters['id']),
+      ),
+      GoRoute(
         path: RouteNames.sellers,
         name: 'users',
         pageBuilder: (context, state) => _dashPage(4),
+      ),
+      GoRoute(
+        path: '${RouteNames.sellers}/:id',
+        name: 'user-detail',
+        pageBuilder: (context, state) => _dashPage(4, detailId: state.pathParameters['id']),
       ),
       GoRoute(
         path: RouteNames.orders,
@@ -78,9 +100,19 @@ class AppRouter {
         pageBuilder: (context, state) => _dashPage(5),
       ),
       GoRoute(
+        path: '${RouteNames.orders}/:id',
+        name: 'order-detail',
+        pageBuilder: (context, state) => _dashPage(5, detailId: state.pathParameters['id']),
+      ),
+      GoRoute(
         path: RouteNames.customers,
         name: 'customers',
         pageBuilder: (context, state) => _dashPage(6),
+      ),
+      GoRoute(
+        path: '${RouteNames.customers}/:id',
+        name: 'customer-detail',
+        pageBuilder: (context, state) => _dashPage(6, detailId: state.pathParameters['id']),
       ),
       GoRoute(
         path: RouteNames.accessControl,
@@ -100,7 +132,27 @@ class AppRouter {
       GoRoute(
         path: RouteNames.marketing,
         name: 'marketing',
-        pageBuilder: (context, state) => _dashPage(10),
+        pageBuilder: (context, state) => _dashPage(10, marketingTab: 0),
+      ),
+      GoRoute(
+        path: RouteNames.marketingOrders,
+        name: 'marketing-orders',
+        pageBuilder: (context, state) => _dashPage(10, marketingTab: 1),
+      ),
+      GoRoute(
+        path: RouteNames.marketingCampaigns,
+        name: 'marketing-campaigns',
+        pageBuilder: (context, state) => _dashPage(10, marketingTab: 2),
+      ),
+      GoRoute(
+        path: RouteNames.marketingReports,
+        name: 'marketing-reports',
+        pageBuilder: (context, state) => _dashPage(10, marketingTab: 3),
+      ),
+      GoRoute(
+        path: RouteNames.marketingSync,
+        name: 'marketing-sync',
+        pageBuilder: (context, state) => _dashPage(10, marketingTab: 4),
       ),
     ],
   );

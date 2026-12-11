@@ -7,7 +7,14 @@ import 'package:seller_hub/data/services/marketing_api_service.dart';
 import 'package:seller_hub/logic/auth/auth_bloc.dart';
 
 class MarketingWorkspaceView extends StatefulWidget {
-  const MarketingWorkspaceView({super.key});
+  final int initialTab;
+  final ValueChanged<int>? onTabChanged;
+
+  const MarketingWorkspaceView({
+    super.key,
+    this.initialTab = 0,
+    this.onTabChanged,
+  });
 
   @override
   State<MarketingWorkspaceView> createState() => _MarketingWorkspaceViewState();
@@ -67,10 +74,28 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(
+      length: 5,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 4),
+    );
+    _tabController.addListener(() {
+      if (!_tabController.indexIsChanging && _tabController.index != widget.initialTab) {
+        widget.onTabChanged?.call(_tabController.index);
+      }
+    });
     _api = MarketingApiService(apiClient: InjectionContainer.instance.apiClient);
     _applyPreset('30d', reload: false);
     _loadAll();
+  }
+
+  @override
+  void didUpdateWidget(covariant MarketingWorkspaceView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.initialTab.clamp(0, 4);
+    if (next != oldWidget.initialTab && _tabController.index != next) {
+      _tabController.animateTo(next);
+    }
   }
 
   @override

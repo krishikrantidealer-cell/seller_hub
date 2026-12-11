@@ -51,11 +51,15 @@ import 'package:seller_hub/presentation/dashboard/widgets/dashboard_top_app_bar.
 class DashboardView extends StatefulWidget {
   final int initialNavIndex;
   final int initialCatalogSubTab;
+  final int initialMarketingTab;
+  final String? detailId;
 
   const DashboardView({
     super.key,
     this.initialNavIndex = 0,
     this.initialCatalogSubTab = 0,
+    this.initialMarketingTab = 0,
+    this.detailId,
   });
 
   @override
@@ -68,6 +72,7 @@ class _DashboardViewState extends State<DashboardView> {
   // Primary Navigation: 0 = Dashboard / Operations, 1 = Products, 2 = Sellers, 3 = Orders
   int _selectedNavIndex = 0;
   int _catalogSubTabIndex = 0; // 0 = Products, 1 = Collections, 2 = Categories
+  int _marketingTabIndex = 0;
 
   // Active viewing/editing product state
   Product? _viewingProduct;
@@ -95,6 +100,7 @@ class _DashboardViewState extends State<DashboardView> {
     super.initState();
     _selectedNavIndex = widget.initialNavIndex;
     _catalogSubTabIndex = widget.initialCatalogSubTab;
+    _marketingTabIndex = widget.initialMarketingTab;
     final initialSession = context.read<AuthBloc>().state.session;
     if (initialSession != null &&
         !initialSession.isAdmin &&
@@ -133,7 +139,9 @@ class _DashboardViewState extends State<DashboardView> {
   void didUpdateWidget(covariant DashboardView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialNavIndex != oldWidget.initialNavIndex ||
-        widget.initialCatalogSubTab != oldWidget.initialCatalogSubTab) {
+        widget.initialCatalogSubTab != oldWidget.initialCatalogSubTab ||
+        widget.initialMarketingTab != oldWidget.initialMarketingTab ||
+        widget.detailId != oldWidget.detailId) {
       final session = context.read<AuthBloc>().state.session;
       var target = widget.initialNavIndex;
       if (session != null &&
@@ -144,13 +152,16 @@ class _DashboardViewState extends State<DashboardView> {
       setState(() {
         _selectedNavIndex = target;
         _catalogSubTabIndex = widget.initialCatalogSubTab;
-        _viewingProduct = null;
-        _openInEditMode = false;
-        _isAddingProduct = false;
-        _viewingSeller = null;
-        _viewingOrder = null;
-        _viewingCustomer = null;
-        _isCreatingOrderForCustomer = false;
+        _marketingTabIndex = widget.initialMarketingTab;
+        if (widget.detailId == null) {
+          _viewingProduct = null;
+          _openInEditMode = false;
+          _isAddingProduct = false;
+          _viewingSeller = null;
+          _viewingOrder = null;
+          _viewingCustomer = null;
+          _isCreatingOrderForCustomer = false;
+        }
       });
     }
   }
@@ -586,6 +597,7 @@ class _DashboardViewState extends State<DashboardView> {
               _viewingProduct = product;
               _openInEditMode = editMode;
             });
+            context.go('${RouteNames.catalog}/product/${product.id}');
           },
           onOpenAddProduct: _openAddProductScreen,
           onProductUpdated: (updated) {
@@ -621,45 +633,69 @@ class _DashboardViewState extends State<DashboardView> {
           session: session,
           orders: ordersList,
           customersCount: customersCount,
-          onSelectOrder: (order) => setState(() {
-            _selectedNavIndex = 5;
-            _viewingOrder = order;
-          }),
-          onNavigateToOrders: () => setState(() {
-            _selectedNavIndex = 5;
-            _viewingOrder = null;
-          }),
-          onNavigateToCustomers: () => setState(() {
-            _selectedNavIndex = 6;
-            _viewingCustomer = null;
-            _isCreatingOrderForCustomer = false;
-          }),
+          onSelectOrder: (order) {
+            setState(() {
+              _selectedNavIndex = 5;
+              _viewingOrder = order;
+            });
+            context.go('${RouteNames.orders}/${order.id}');
+          },
+          onNavigateToOrders: () {
+            setState(() {
+              _selectedNavIndex = 5;
+              _viewingOrder = null;
+            });
+            context.go(RouteNames.orders);
+          },
+          onNavigateToCustomers: () {
+            setState(() {
+              _selectedNavIndex = 6;
+              _viewingCustomer = null;
+              _isCreatingOrderForCustomer = false;
+            });
+            context.go(RouteNames.customers);
+          },
         );
       }
       return OperationsOverviewView(
         products: allProducts,
         sellers: sellers,
         orders: ordersList,
-        onSelectOrder: (order) => setState(() {
-          _selectedNavIndex = 5;
-          _viewingOrder = order;
-        }),
-        onSelectSeller: (seller) => setState(() {
-          _selectedNavIndex = 4;
-          _viewingSeller = seller;
-        }),
-        onNavigateToProducts: () => setState(() {
-          _selectedNavIndex = 1;
-          _viewingProduct = null;
-        }),
-        onNavigateToSellers: () => setState(() {
-          _selectedNavIndex = 4;
-          _viewingSeller = null;
-        }),
-        onNavigateToOrders: () => setState(() {
-          _selectedNavIndex = 5;
-          _viewingOrder = null;
-        }),
+        onSelectOrder: (order) {
+          setState(() {
+            _selectedNavIndex = 5;
+            _viewingOrder = order;
+          });
+          context.go('${RouteNames.orders}/${order.id}');
+        },
+        onSelectSeller: (seller) {
+          setState(() {
+            _selectedNavIndex = 4;
+            _viewingSeller = seller;
+          });
+          context.go('${RouteNames.sellers}/${seller.id}');
+        },
+        onNavigateToProducts: () {
+          setState(() {
+            _selectedNavIndex = 1;
+            _viewingProduct = null;
+          });
+          context.go(RouteNames.catalog);
+        },
+        onNavigateToSellers: () {
+          setState(() {
+            _selectedNavIndex = 4;
+            _viewingSeller = null;
+          });
+          context.go(RouteNames.sellers);
+        },
+        onNavigateToOrders: () {
+          setState(() {
+            _selectedNavIndex = 5;
+            _viewingOrder = null;
+          });
+          context.go(RouteNames.orders);
+        },
         onOpenAddProduct: _openAddProductScreen,
       );
     }
@@ -671,7 +707,10 @@ class _DashboardViewState extends State<DashboardView> {
         userChild = SellerProfileView(
           seller: _viewingSeller!,
           allProducts: allProducts,
-          onBack: () => setState(() => _viewingSeller = null),
+          onBack: () {
+            setState(() => _viewingSeller = null);
+            context.go(RouteNames.sellers);
+          },
           onSellerUpdated: (updated) {
             setState(() {
               final idx = _sellers.indexWhere((s) => s.id == updated.id);
@@ -686,6 +725,7 @@ class _DashboardViewState extends State<DashboardView> {
               _viewingProduct = null;
               _productCatalogSellerFilter = sellerTradeName;
             });
+            context.go(RouteNames.catalog);
           },
         );
       } else if (_selectedNavIndex == 6 && _viewingCustomer != null && _isCreatingOrderForCustomer) {
@@ -777,7 +817,10 @@ class _DashboardViewState extends State<DashboardView> {
         userChild = SellersView(
           sellers: sellers,
           products: allProducts,
-          onSelectSeller: (seller) => setState(() => _viewingSeller = seller),
+          onSelectSeller: (seller) {
+            setState(() => _viewingSeller = seller);
+            context.go('${RouteNames.sellers}/${seller.id}');
+          },
           onOpenCreateSeller: () => setState(() => _viewingSeller = SellerProfile.empty()),
           onViewSellerProducts: (sellerTradeName) {
             setState(() {
@@ -786,6 +829,7 @@ class _DashboardViewState extends State<DashboardView> {
               _viewingProduct = null;
               _productCatalogSellerFilter = sellerTradeName;
             });
+            context.go(RouteNames.catalog);
           },
           onSellerAdded: (newSeller) {
             setState(() {
@@ -798,12 +842,14 @@ class _DashboardViewState extends State<DashboardView> {
       return UsersView(
         activeSubTabIndex: _selectedNavIndex == 6 ? 1 : 0, // 0 = Sellers, 1 = Customers
         onSubTabChanged: (tabIndex) {
+          final nextNav = tabIndex == 1 ? 6 : 4;
           setState(() {
-            _selectedNavIndex = tabIndex == 1 ? 6 : 4;
+            _selectedNavIndex = nextNav;
             _viewingSeller = null;
             _viewingCustomer = null;
             _isCreatingOrderForCustomer = false;
           });
+          context.go(RouteNames.routeForNav(nextNav));
         },
         sellersCount: sellersCount,
         customersCount: customersCount,
@@ -824,7 +870,13 @@ class _DashboardViewState extends State<DashboardView> {
 
     // Nav Index 10: Marketing Attribution & Intelligence
     if (_selectedNavIndex == 10) {
-      return const MarketingWorkspaceView();
+      return MarketingWorkspaceView(
+        initialTab: _marketingTabIndex,
+        onTabChanged: (tabIndex) {
+          setState(() => _marketingTabIndex = tabIndex);
+          context.go(RouteNames.routeForMarketingTab(tabIndex));
+        },
+      );
     }
 
     // Nav Index 7: Admin-Only Access Management
@@ -843,7 +895,10 @@ class _DashboardViewState extends State<DashboardView> {
         final liveViewing = orders.where((o) => o.id == _viewingOrder!.id).firstOrNull ?? _viewingOrder!;
         return OrderDetailView(
           order: liveViewing,
-          onBack: () => setState(() => _viewingOrder = null),
+          onBack: () {
+            setState(() => _viewingOrder = null);
+            context.go(RouteNames.orders);
+          },
           onOrderUpdated: (updated) {
             context.read<OrderBloc>().add(UpdateAdminOrderLocal(updated));
             setState(() => _viewingOrder = updated);
@@ -859,7 +914,10 @@ class _DashboardViewState extends State<DashboardView> {
         hasMore: orderState.hasMore,
         isLoadingMore: orderState.isLoadingMore,
         onLoadMore: () => context.read<OrderBloc>().add(const LoadMoreAdminOrders()),
-        onSelectOrder: (order) => setState(() => _viewingOrder = order),
+        onSelectOrder: (order) {
+          setState(() => _viewingOrder = order);
+          context.go('${RouteNames.orders}/${order.id}');
+        },
         onSelectCustomer: (order) => _openCustomerProfileForOrder(order),
       );
     }
@@ -972,6 +1030,7 @@ class _DashboardViewState extends State<DashboardView> {
       _openInEditMode = false;
       _isAddingProduct = true;
     });
+    context.go('${RouteNames.catalog}/add-product');
   }
 
   void _onNavItemSelected(int index) {

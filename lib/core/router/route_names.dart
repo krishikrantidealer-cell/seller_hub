@@ -13,8 +13,27 @@ class RouteNames {
   static const String partnerLeads = '/partner-leads';
   static const String bulkEnquiries = '/bulk-enquiries';
   static const String marketing = '/marketing';
+  static const String marketingOrders = '/marketing/orders';
+  static const String marketingCampaigns = '/marketing/campaigns';
+  static const String marketingReports = '/marketing/reports';
+  static const String marketingSync = '/marketing/sync';
   static const String inventory = '/inventory';
   static const String settlements = '/settlements';
+
+  static String routeForMarketingTab(int tabIndex) {
+    switch (tabIndex) {
+      case 1:
+        return marketingOrders;
+      case 2:
+        return marketingCampaigns;
+      case 3:
+        return marketingReports;
+      case 4:
+        return marketingSync;
+      default:
+        return marketing;
+    }
+  }
 
   static String routeForCatalogSubTab(int subTab) {
     switch (subTab) {

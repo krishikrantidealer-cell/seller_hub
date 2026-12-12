@@ -18,6 +18,7 @@ class WebSocketService {
   StreamSubscription? _subscription;
   bool _isConnected = false;
   bool _isConnecting = false;
+  bool _manualDisconnect = false;
   Timer? _heartbeatTimer;
   Timer? _reconnectTimer;
   int _retryCount = 0;
@@ -61,6 +62,7 @@ class WebSocketService {
     }
     if (_isConnected || _isConnecting) return;
 
+    _manualDisconnect = false;
     _isConnecting = true;
 
     try {
@@ -284,7 +286,7 @@ class WebSocketService {
 
     // Exponential reconnect with max 30s cap
     _reconnectTimer?.cancel();
-    if (!_isTestEnvironment) {
+    if (!_isTestEnvironment && !_manualDisconnect) {
       final delaySeconds = (_retryCount < 5) ? (2 * (_retryCount + 1)) : 30;
       _retryCount++;
 
@@ -295,6 +297,7 @@ class WebSocketService {
   }
 
   void disconnect() {
+    _manualDisconnect = true;
     _reconnectTimer?.cancel();
     _heartbeatTimer?.cancel();
     _subscription?.cancel();

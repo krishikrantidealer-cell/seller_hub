@@ -527,6 +527,11 @@ class _BannersViewState extends State<BannersView> {
         ),
       ),
     );
+    titleCtrl.dispose();
+    subtitleCtrl.dispose();
+    tagCtrl.dispose();
+    ctaCtrl.dispose();
+    sortCtrl.dispose();
   }
 
   @override

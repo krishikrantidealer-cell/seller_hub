@@ -166,6 +166,8 @@ class OrderBloc extends Bloc<OrderEvent, OrderState> {
     ResetAdminOrders event,
     Emitter<OrderState> emit,
   ) {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
     emit(const OrderState());
   }
 

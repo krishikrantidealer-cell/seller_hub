@@ -116,7 +116,7 @@ class ApiEndpoints {
   static const String adminCreateCustomer = '/api/v1/admin/users/customers';
   static const String adminCreateSeller = '/api/v1/admin/users/sellers';
   static const String adminSellerUploadLogo = '/api/v1/admin/users/sellers/upload-logo';
-  static String adminSellerDashboard(String userId) => '/api/v1/admin/users/$userId/seller-dashboard';
+  static String adminSellerDashboard(String userId) => '/api/v1/admin/users/$userId/dashboard';
   static String adminUserBlock(String userId) => '/api/v1/admin/users/$userId/block';
   static String adminUserById(String userId) => '/api/v1/admin/users/$userId';
   static String adminUserDeletion(String userId) => '/api/v1/admin/users/$userId/deletion';

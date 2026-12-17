@@ -215,9 +215,17 @@ class _AccessManagementViewState extends State<AccessManagementView>
                             : ['DASHBOARD_VIEW', 'ORDERS_VIEW', 'LEADS_VIEW'];
                         final email = emailCtrl.text.trim();
                         final pwd = pwdCtrl.text.trim();
+                        final rawName = nameCtrl.text.trim();
+                        final nameParts = rawName.split(RegExp(r'\s+'));
+                        final firstName = nameParts.first;
+                        final lastName = nameParts.length > 1
+                            ? nameParts.sublist(1).join(' ')
+                            : '';
                         context.read<AccessManagementBloc>().add(CreateStaffRequested(
                           staffBody: {
-                            'fullName': nameCtrl.text.trim(),
+                            'firstName': firstName,
+                            'lastName': lastName,
+                            'fullName': rawName,
                             'email': email,
                             'phoneNumber': phoneCtrl.text.trim(),
                             'password': pwd,

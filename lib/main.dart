@@ -21,6 +21,8 @@ import 'logic/category/category_event.dart';
 import 'logic/collection/collection_bloc.dart';
 import 'logic/collection/collection_event.dart';
 import 'logic/order/order_bloc.dart';
+import 'logic/access/access_management_bloc.dart';
+import 'data/services/access_management_api_service.dart';
 import 'logic/order/order_event.dart';
 import 'logic/product/product_bloc.dart';
 import 'logic/product/product_event.dart';
@@ -104,15 +106,25 @@ class SellerHubApp extends StatelessWidget {
               apiClient: InjectionContainer.instance.apiClient,
             ),
           ),
+          BlocProvider<AccessManagementBloc>(
+            create: (_) => AccessManagementBloc(
+              api: AccessManagementApiService(apiClient: InjectionContainer.instance.apiClient),
+            ),
+          ),
         ],
         child: BlocListener<AuthBloc, AuthState>(
           listenWhen: (prev, curr) => prev.status != curr.status,
           listener: (context, authState) {
             if (authState.status == AuthStatus.authenticated) {
+              final session = authState.session;
               context.read<ProductBloc>().add(const InitializeProducts(page: 0, size: 20));
               context.read<CollectionBloc>().add(const InitializeCollections());
               context.read<CategoryBloc>().add(const InitializeCategories());
               context.read<SellerBloc>().add(const InitializeAdminUsers());
+              if (session != null &&
+                  (session.isAdmin || session.hasAnyPermission(['ACCESS_VIEW', 'ACCESS_MANAGE']))) {
+                context.read<AccessManagementBloc>().add(const LoadAccessManagement());
+              }
               context.read<CustomerBloc>().add(const InitializeAdminUsers());
               context.read<OrderBloc>().add(const LoadAdminOrders(page: 0, size: 50));
             } else if (authState.status == AuthStatus.unauthenticated) {

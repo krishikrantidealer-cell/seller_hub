@@ -73,4 +73,6 @@ abstract class AdminUserRepository {
     required String documentType,
     int index = 0,
   });
+
+  Future<Map<String, dynamic>> getSellerDashboard(String userId);
 }

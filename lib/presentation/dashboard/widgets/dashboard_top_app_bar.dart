@@ -85,7 +85,7 @@ class DashboardTopAppBar extends StatelessWidget {
       title = 'Marketing Intelligence';
       subtitle = 'First-party attribution, 13-channel ROI, campaigns, landing pages & CSV export';
     } else if (selectedNavIndex == 7) {
-      title = 'Access Control & Staff RBAC';
+      title = 'Team Management';
       subtitle = 'Create Sales & Marketing logins and manage granular module permissions';
     } else {
       if (viewingOrder != null) {

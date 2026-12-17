@@ -7,6 +7,7 @@ class RouteNames {
   static const String categories = '/catalog/categories';
   static const String banners = '/catalog/banners';
   static const String merchandising = '/catalog/merchandising';
+  static const String brands = '/catalog/brands';
   static const String sellers = '/users';
   static const String customers = '/customers';
   static const String accessControl = '/access-control';
@@ -45,6 +46,8 @@ class RouteNames {
         return banners;
       case 4:
         return merchandising;
+      case 5:
+        return brands;
       default:
         return catalog;
     }

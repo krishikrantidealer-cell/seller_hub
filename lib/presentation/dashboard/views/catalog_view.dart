@@ -16,6 +16,7 @@ class CatalogView extends StatefulWidget {
   final WidgetBuilder categoriesBuilder;
   final WidgetBuilder bannersBuilder;
   final WidgetBuilder merchandisingBuilder;
+  final WidgetBuilder? brandsBuilder;
   final Widget? detailOverlay;
   final int productsCount;
   final int collectionsCount;
@@ -31,6 +32,7 @@ class CatalogView extends StatefulWidget {
     required this.categoriesBuilder,
     required this.bannersBuilder,
     required this.merchandisingBuilder,
+    this.brandsBuilder,
     this.detailOverlay,
     required this.productsCount,
     required this.collectionsCount,
@@ -48,13 +50,13 @@ class _CatalogViewState extends State<CatalogView> {
   @override
   void initState() {
     super.initState();
-    _mountedTabs.add(widget.activeSubTabIndex.clamp(0, 4));
+    _mountedTabs.add(widget.activeSubTabIndex.clamp(0, 5));
   }
 
   @override
   void didUpdateWidget(covariant CatalogView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final idx = widget.activeSubTabIndex.clamp(0, 4);
+    final idx = widget.activeSubTabIndex.clamp(0, 5);
     if (!_mountedTabs.contains(idx)) {
       _mountedTabs.add(idx);
     }
@@ -66,7 +68,7 @@ class _CatalogViewState extends State<CatalogView> {
     final surfaceColor = isDark ? const Color(0xFF161E2E) : Colors.white;
     final borderColor = isDark ? const Color(0xFF1F2937) : const Color(0xFFE2E8F0);
     final horizontalPad = widget.isWide ? 32.0 : 16.0;
-    final activeIndex = widget.activeSubTabIndex.clamp(0, 4);
+    final activeIndex = widget.activeSubTabIndex.clamp(0, 5);
     final showOverlay = widget.detailOverlay != null;
 
     return Column(
@@ -138,6 +140,17 @@ class _CatalogViewState extends State<CatalogView> {
                     onTap: () => widget.onSubTabChanged(4),
                   ),
                 ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: _buildSegmentButton(
+                    title: 'Brands',
+                    count: 0,
+                    icon: Icons.verified_rounded,
+                    isSelected: activeIndex == 5,
+                    isDark: isDark,
+                    onTap: () => widget.onSubTabChanged(5),
+                  ),
+                ),
               ],
             ),
           ),
@@ -190,6 +203,12 @@ class _CatalogViewState extends State<CatalogView> {
                     _buildLazyTab(
                       index: 4,
                       builder: (ctx) => widget.merchandisingBuilder(ctx),
+                    ),
+                    _buildLazyTab(
+                      index: 5,
+                      builder: (ctx) => widget.brandsBuilder != null
+                          ? widget.brandsBuilder!(ctx)
+                          : const SizedBox.shrink(),
                     ),
                   ],
                 ),

@@ -563,9 +563,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
     final current = _overview['current'] is Map
         ? Map<String, dynamic>.from(_overview['current'] as Map)
         : _overview;
-    final previous = _overview['previous'] is Map
-        ? Map<String, dynamic>.from(_overview['previous'] as Map)
-        : const <String, dynamic>{};
 
     final totalOrders = _int(current['totalOrders']);
     final paidOrders = _int(current['paidOrders']);
@@ -710,9 +707,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                       accent: const Color(0xFF059669),
                       explanation: '$paidOrders paid orders • Avg order $aov',
                       secondaryLine: 'Delivered revenue: $delivRev',
-                      prevLine: previous.isNotEmpty
-                          ? 'Prev period: ${_fmtCurrency(previous['paidOrderValue'])}'
-                          : null,
                     ),
                   ),
                   SizedBox(
@@ -724,9 +718,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                       accent: const Color(0xFF2563EB),
                       explanation: '$deliveredOrders delivered • $cancelledOrders cancelled • $rtoOrders RTO',
                       secondaryLine: 'Click Orders tab for attribution per order',
-                      prevLine: previous.isNotEmpty
-                          ? 'Prev period: ${_int(previous['totalOrders'])} orders'
-                          : null,
                     ),
                   ),
                   SizedBox(
@@ -738,9 +729,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                       accent: const Color(0xFF0284C7),
                       explanation: 'Order conversion rate: $convRate',
                       secondaryLine: 'Top source: $topChannel',
-                      prevLine: previous.isNotEmpty
-                          ? 'Prev period: ${_int(previous['visitors'])} visitors'
-                          : null,
                     ),
                   ),
                   SizedBox(
@@ -752,9 +740,6 @@ class _MarketingWorkspaceViewState extends State<MarketingWorkspaceView>
                       accent: const Color(0xFF7C3AED),
                       explanation: 'First-time vs repeat buyers',
                       secondaryLine: 'Average order value: $aov',
-                      prevLine: previous.isNotEmpty
-                          ? 'Prev period AOV: ${_fmtCurrency(previous['aov'])}'
-                          : null,
                     ),
                   ),
                 ],

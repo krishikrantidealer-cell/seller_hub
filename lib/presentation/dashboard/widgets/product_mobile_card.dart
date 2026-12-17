@@ -16,6 +16,8 @@ class ProductMobileCard extends StatelessWidget {
   final VoidCallback? onView;
   final VoidCallback? onDelete;
   final VoidCallback onEdit;
+  final ValueChanged<String>? onChangePublicationStatus;
+  final bool isUpdatingStatus;
 
   const ProductMobileCard({
     super.key,
@@ -31,6 +33,8 @@ class ProductMobileCard extends StatelessWidget {
     this.onView,
     this.onDelete,
     required this.onEdit,
+    this.onChangePublicationStatus,
+    this.isUpdatingStatus = false,
   });
 
   @override
@@ -237,6 +241,8 @@ class ProductMobileCard extends StatelessWidget {
                 ),
                 Row(
                   children: [
+                    _buildPublicationStatusChip(),
+                    const SizedBox(width: 6),
                     OutlinedButton.icon(
                       onPressed: onDelete ?? onView,
                       icon: const Icon(Icons.delete_outline_rounded, size: 12, color: Color(0xFFEF4444)),
@@ -269,6 +275,110 @@ class ProductMobileCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPublicationStatusChip() {
+    final normalized = product.status.trim().toUpperCase();
+    final isPublished = normalized == 'ACTIVE' || normalized == 'PUBLISHED';
+    final isArchived = normalized == 'ARCHIVED';
+    final label = isPublished ? 'Published' : (isArchived ? 'Archived' : 'Draft');
+    final color = isPublished
+        ? const Color(0xFF059669)
+        : (isArchived ? const Color(0xFF64748B) : const Color(0xFFD97706));
+
+    if (isUpdatingStatus) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const SizedBox(
+          width: 12,
+          height: 12,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    return PopupMenuButton<String>(
+      tooltip: 'Change publication status',
+      enabled: onChangePublicationStatus != null,
+      offset: const Offset(0, 30),
+      elevation: 8,
+      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: borderColor),
+      ),
+      onSelected: (val) {
+        final currentlyPublished = val == 'PUBLISHED' && isPublished;
+        final currentlyDraft = val == 'DRAFT' && !isPublished && !isArchived;
+        final currentlyArchived = val == 'ARCHIVED' && isArchived;
+        if (!currentlyPublished && !currentlyDraft && !currentlyArchived) {
+          onChangePublicationStatus?.call(val);
+        }
+      },
+      itemBuilder: (ctx) => [
+        _mobileStatusItem('PUBLISHED', 'Publish', Icons.public_rounded, const Color(0xFF059669), isPublished),
+        _mobileStatusItem('DRAFT', 'Move to Draft', Icons.edit_note_rounded, const Color(0xFFD97706), !isPublished && !isArchived),
+        _mobileStatusItem('ARCHIVED', 'Archive', Icons.inventory_2_outlined, const Color(0xFF64748B), isArchived),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: color),
+          ],
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _mobileStatusItem(
+    String value,
+    String title,
+    IconData icon,
+    Color color,
+    bool isSelected,
+  ) {
+    return PopupMenuItem<String>(
+      value: value,
+      height: 40,
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+          ),
+          if (isSelected) Icon(Icons.check_rounded, size: 15, color: color),
+        ],
       ),
     );
   }

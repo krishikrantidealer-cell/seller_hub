@@ -23,6 +23,7 @@ import 'package:seller_hub/logic/admin_user/seller_bloc.dart';
 import 'package:seller_hub/logic/admin_user/admin_user_event.dart';
 import 'package:seller_hub/logic/admin_user/admin_user_state.dart';
 import 'package:seller_hub/presentation/dashboard/views/access_management_view.dart';
+import 'package:seller_hub/presentation/dashboard/views/brands_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/marketing_workspace_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/admin_create_order_view.dart';
 import 'package:seller_hub/presentation/dashboard/views/banners_view.dart';
@@ -112,18 +113,32 @@ class _DashboardViewState extends State<DashboardView> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context.read<OrderBloc>().add(const LoadAdminOrders(page: 0, size: 50));
-        final pBloc = context.read<ProductBloc>();
-        if (pBloc.state.allCatalogProducts.isEmpty) {
-          pBloc.add(const FetchAllCatalogProducts());
+        final session = context.read<AuthBloc>().state.session;
+        if (session == null) return;
+        if (session.isAdmin ||
+            session.hasAnyPermission(['ORDERS_VIEW', 'ORDERS_CREATE', 'ORDERS_MANAGE'])) {
+          context.read<OrderBloc>().add(const LoadAdminOrders(page: 0, size: 50));
         }
-        final sellerBloc = context.read<SellerBloc>();
-        if (sellerBloc.state.users.isEmpty && sellerBloc.state.status != AdminUserStatus.loading) {
-          sellerBloc.add(const InitializeAdminUsers());
+        if (session.isAdmin ||
+            session.hasAnyPermission(['CATALOG_VIEW', 'CATALOG_MANAGE', 'ORDERS_CREATE'])) {
+          final pBloc = context.read<ProductBloc>();
+          if (pBloc.state.allCatalogProducts.isEmpty) {
+            pBloc.add(const FetchAllCatalogProducts());
+          }
         }
-        final customerBloc = context.read<CustomerBloc>();
-        if (customerBloc.state.users.isEmpty && customerBloc.state.status != AdminUserStatus.loading) {
-          customerBloc.add(const InitializeAdminUsers());
+        if (session.isAdmin ||
+            session.hasAnyPermission(['USERS_SELLERS_VIEW', 'USERS_SELLERS_MANAGE'])) {
+          final sellerBloc = context.read<SellerBloc>();
+          if (sellerBloc.state.users.isEmpty && sellerBloc.state.status != AdminUserStatus.loading) {
+            sellerBloc.add(const InitializeAdminUsers());
+          }
+        }
+        if (session.isAdmin ||
+            session.hasAnyPermission(['USERS_CUSTOMERS_VIEW', 'USERS_CUSTOMERS_MANAGE', 'ORDERS_CREATE'])) {
+          final customerBloc = context.read<CustomerBloc>();
+          if (customerBloc.state.users.isEmpty && customerBloc.state.status != AdminUserStatus.loading) {
+            customerBloc.add(const InitializeAdminUsers());
+          }
         }
       }
     });
@@ -609,6 +624,7 @@ class _DashboardViewState extends State<DashboardView> {
       categoriesBuilder: (_) => CategoriesView(isWide: isWide),
       bannersBuilder: (_) => BannersView(isWide: isWide),
       merchandisingBuilder: (_) => MerchandisingStudioView(isWide: isWide),
+      brandsBuilder: (_) => BrandsView(isWide: isWide),
     );
   }
 
@@ -879,10 +895,12 @@ class _DashboardViewState extends State<DashboardView> {
       );
     }
 
-    // Nav Index 7: Admin-Only Access Management
+    // Nav Index 7: Enterprise Access Management
     if (_selectedNavIndex == 7) {
-      final isAdmin = context.read<AuthBloc>().state.session?.isAdmin ?? false;
-      if (isAdmin) {
+      final session = context.read<AuthBloc>().state.session;
+      final canAccess = (session?.isAdmin ?? false) ||
+          (session?.hasAnyPermission(['ACCESS_VIEW', 'ACCESS_MANAGE']) ?? false);
+      if (canAccess) {
         return const AccessManagementView();
       }
     }
@@ -1009,7 +1027,7 @@ class _DashboardViewState extends State<DashboardView> {
       case 10:
         return session.hasAnyPermission(['MARKETING_VIEW', 'MARKETING_EXPORT', 'MARKETING_RULES_MANAGE']);
       case 7:
-        return false;
+        return session.hasAnyPermission(['ACCESS_VIEW', 'ACCESS_MANAGE']);
       default:
         return false;
     }

@@ -8,6 +8,22 @@ import 'package:seller_hub/logic/product/product_state.dart';
 
 class MockProductRepository implements ProductRepository {
   @override
+  Future<Product> updateProductStatus({
+    required String productId,
+    required String status,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<List<Product>> bulkUpdateProductStatus({
+    required List<String> productIds,
+    required String status,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<int> bulkAssignCollections(List<Map<String, dynamic>> updates) async {
     return updates.length;
   }

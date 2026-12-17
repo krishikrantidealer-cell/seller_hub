@@ -145,4 +145,9 @@ class AdminUserRepositoryImpl implements AdminUserRepository {
       index: index,
     );
   }
+
+  @override
+  Future<Map<String, dynamic>> getSellerDashboard(String userId) async {
+    return await remoteDataSource.getSellerDashboard(userId);
+  }
 }

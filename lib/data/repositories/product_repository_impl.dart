@@ -139,6 +139,28 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
+  Future<Product> updateProductStatus({
+    required String productId,
+    required String status,
+  }) async {
+    final updated = await remoteDataSource.updateProductStatus(productId, status);
+    await localDataSource?.updateCachedProduct(updated);
+    return updated;
+  }
+
+  @override
+  Future<List<Product>> bulkUpdateProductStatus({
+    required List<String> productIds,
+    required String status,
+  }) async {
+    final updated = await remoteDataSource.bulkUpdateProductStatus(productIds, status);
+    for (final p in updated) {
+      await localDataSource?.updateCachedProduct(p);
+    }
+    return updated;
+  }
+
+  @override
   Future<Product> setDefaultVariant({
     required String productId,
     required String variantId,

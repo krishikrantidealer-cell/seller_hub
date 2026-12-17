@@ -206,29 +206,48 @@ class DashboardSidebar extends StatelessWidget {
                       'MARKETING_RULES_MANAGE',
                     ]) ??
                     false;
+                final canAccess = session?.hasAnyPermission([
+                      'ACCESS_VIEW',
+                      'ACCESS_MANAGE',
+                    ]) ??
+                    false;
                 final isAdmin = session?.isAdmin ?? false;
+
+                Widget sectionHeader(String title, {bool first = false}) {
+                  if (effectiveMinimized) {
+                    return first
+                        ? const SizedBox(height: 4)
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                            child: Divider(color: borderColor, height: 1),
+                          );
+                  }
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(14, first ? 4 : 14, 14, 4),
+                    child: Text(
+                      title,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.9,
+                        color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                      ),
+                    ),
+                  );
+                }
+
+                final hasOverview = canDashboard;
+                final hasCommerce = canCatalog || canOrders || canUsers;
+                final hasGrowth = canLeads || canMarketing;
+                final hasAdmin = isAdmin || canAccess;
 
                 return SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (!effectiveMinimized)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-                          child: Text(
-                            'OPERATIONS',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.9,
-                              color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
-                            ),
-                          ),
-                        )
-                      else
-                        const SizedBox(height: 4),
-                      if (canDashboard)
+                      if (hasOverview) ...[
+                        sectionHeader('OVERVIEW', first: true),
                         _buildSidebarNavItem(
                           context: context,
                           index: 0,
@@ -237,69 +256,79 @@ class DashboardSidebar extends StatelessWidget {
                           isDark: isDark,
                           isSelected: selectedIndex == 0,
                         ),
-                      if (canCatalog)
-                        _buildSidebarNavItem(
-                          context: context,
-                          index: 1,
-                          title: 'Catalog',
-                          icon: Icons.inventory_2_rounded,
-                          isDark: isDark,
-                          isSelected: selectedIndex == 1 || selectedIndex == 2 || selectedIndex == 3,
-                        ),
-                      if (canUsers)
-                        _buildSidebarNavItem(
-                          context: context,
-                          index: 4,
-                          title: 'Users',
-                          icon: Icons.people_alt_rounded,
-                          isDark: isDark,
-                          isSelected: selectedIndex == 4 || selectedIndex == 6,
-                        ),
-                      if (canOrders)
-                        _buildSidebarNavItem(
-                          context: context,
-                          index: 5,
-                          title: 'Orders',
-                          icon: Icons.receipt_long_rounded,
-                          isDark: isDark,
-                          badgeText: ordersCount > 0 ? '$ordersCount' : null,
-                        ),
-                      if (canLeads)
-                        _buildSidebarNavItem(
-                          context: context,
-                          index: 8,
-                          title: 'Partner Leads',
-                          icon: Icons.handshake_rounded,
-                          isDark: isDark,
-                          isSelected: selectedIndex == 8,
-                        ),
-                      if (canLeads)
-                        _buildSidebarNavItem(
-                          context: context,
-                          index: 9,
-                          title: 'Bulk Enquiries',
-                          icon: Icons.request_quote_rounded,
-                          isDark: isDark,
-                          isSelected: selectedIndex == 9,
-                        ),
-                      if (!isAdmin && canMarketing)
-                        _buildSidebarNavItem(
-                          context: context,
-                          index: 10,
-                          title: 'Marketing',
-                          icon: Icons.campaign_rounded,
-                          isDark: isDark,
-                          isSelected: selectedIndex == 10,
-                        ),
-                      if (isAdmin)
+                      ],
+                      if (hasCommerce) ...[
+                        sectionHeader('COMMERCE & OPS', first: !hasOverview),
+                        if (canCatalog)
+                          _buildSidebarNavItem(
+                            context: context,
+                            index: 1,
+                            title: 'Catalog',
+                            icon: Icons.inventory_2_rounded,
+                            isDark: isDark,
+                            isSelected: selectedIndex == 1 || selectedIndex == 2 || selectedIndex == 3,
+                          ),
+                        if (canOrders)
+                          _buildSidebarNavItem(
+                            context: context,
+                            index: 5,
+                            title: 'Orders',
+                            icon: Icons.receipt_long_rounded,
+                            isDark: isDark,
+                            isSelected: selectedIndex == 5,
+                            badgeText: ordersCount > 0 ? '$ordersCount' : null,
+                          ),
+                        if (canUsers)
+                          _buildSidebarNavItem(
+                            context: context,
+                            index: 4,
+                            title: 'Users',
+                            icon: Icons.people_alt_rounded,
+                            isDark: isDark,
+                            isSelected: selectedIndex == 4 || selectedIndex == 6,
+                          ),
+                      ],
+                      if (hasGrowth) ...[
+                        sectionHeader('GROWTH & LEADS', first: !hasOverview && !hasCommerce),
+                        if (canLeads)
+                          _buildSidebarNavItem(
+                            context: context,
+                            index: 8,
+                            title: 'Partner Leads',
+                            icon: Icons.handshake_rounded,
+                            isDark: isDark,
+                            isSelected: selectedIndex == 8,
+                          ),
+                        if (canLeads)
+                          _buildSidebarNavItem(
+                            context: context,
+                            index: 9,
+                            title: 'Bulk Enquiries',
+                            icon: Icons.request_quote_rounded,
+                            isDark: isDark,
+                            isSelected: selectedIndex == 9,
+                          ),
+                        if (canMarketing)
+                          _buildSidebarNavItem(
+                            context: context,
+                            index: 10,
+                            title: 'Marketing',
+                            icon: Icons.campaign_rounded,
+                            isDark: isDark,
+                            isSelected: selectedIndex == 10,
+                          ),
+                      ],
+                      if (hasAdmin) ...[
+                        sectionHeader('ADMINISTRATION', first: !hasOverview && !hasCommerce && !hasGrowth),
                         _buildSidebarNavItem(
                           context: context,
                           index: 7,
-                          title: 'Access Control',
+                          title: 'Team Management',
                           icon: Icons.admin_panel_settings_rounded,
                           isDark: isDark,
                           isSelected: selectedIndex == 7,
                         ),
+                      ],
                     ],
                   ),
                 );

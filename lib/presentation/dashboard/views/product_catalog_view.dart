@@ -25,12 +25,18 @@ class _SellerFilterOption {
   final String key;
   final String label;
   final String? sellerId;
+  final String? sellerCode;
+  final String? logoUrl;
+  final Set<String> aliases;
   final int productCount;
 
   const _SellerFilterOption({
     required this.key,
     required this.label,
     this.sellerId,
+    this.sellerCode,
+    this.logoUrl,
+    this.aliases = const {},
     required this.productCount,
   });
 }
@@ -68,6 +74,8 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
   String _selectedCategoryFilter = 'All';
   String _selectedStockFilter = 'All Stock';
   String _selectedAvailabilityFilter = 'All Status';
+  final Set<String> _updatingStatusProductIds = {};
+  bool _isBulkUpdatingStatus = false;
   bool _isSyncingMerchant = false;
 
   Future<void> _syncToGoogleMerchant() async {
@@ -378,16 +386,41 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
     }
   }
 
-  int _countProductsForSeller(String? sellerId, String sellerName, List<Product> catalog) {
-    if (sellerId == null || sellerId.isEmpty) {
-      return catalog.length;
+  String _canonicalBrandKey(String raw) {
+    final compact = raw.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.isEmpty) return '';
+    if (compact.contains('ebs') || compact.contains('essential bio')) return 'ebs';
+    if (compact == 'bayer' || compact == 'bayer cropscience ltd' || compact == 'bayer crop science ltd') return 'bayer';
+    if (compact == 'syngenta' || compact == 'syngenta india ltd') return 'syngenta';
+    if (compact == 'adama' || compact == 'adama india private limited') return 'adama';
+    return compact;
+  }
+
+  bool _matchesSellerOption(
+    Product p,
+    _SellerFilterOption opt,
+    List<SellerProfile> activeSellers,
+  ) {
+    if (opt.key == 'All Sellers') return true;
+    if (opt.sellerId != null && opt.sellerId!.isNotEmpty && p.sellerId == opt.sellerId) {
+      return true;
     }
-    return catalog.where((p) {
-      if (p.sellerId.isNotEmpty && p.sellerId == sellerId) return true;
-      if (p.sellerName.isNotEmpty && p.sellerName.trim().toLowerCase() == sellerName.trim().toLowerCase()) return true;
-      if (p.vendor.isNotEmpty && p.vendor.trim().toLowerCase() == sellerName.trim().toLowerCase()) return true;
-      return false;
-    }).length;
+    if (opt.sellerCode != null && opt.sellerCode!.isNotEmpty && p.sellerId == opt.sellerCode) {
+      return true;
+    }
+    final candidates = <String>[
+      p.sellerName,
+      p.vendor,
+      p.brandName,
+      _resolveSellerName(p, activeSellers),
+    ];
+    for (final raw in candidates) {
+      final norm = _canonicalBrandKey(raw);
+      if (norm.isNotEmpty && opt.aliases.contains(norm)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   List<_SellerFilterOption> _buildSellerOptions(
@@ -416,11 +449,29 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
       }
       seenKeys.add(key);
       if (s.id.isNotEmpty) seenIds.add(s.id);
-      final count = _countProductsForSeller(s.id, name, catalog);
+      if (s.sellerCode.isNotEmpty) seenIds.add(s.sellerCode);
+
+      final aliases = <String>{
+        for (final candidate in [name, s.tradeName, s.companyName, s.brandName, s.contactPerson])
+          if (_canonicalBrandKey(candidate).isNotEmpty) _canonicalBrandKey(candidate),
+      };
+      final draftOpt = _SellerFilterOption(
+        key: key,
+        label: name,
+        sellerId: s.id,
+        sellerCode: s.sellerCode,
+        logoUrl: s.shopImage,
+        aliases: aliases,
+        productCount: 0,
+      );
+      final count = catalog.where((p) => _matchesSellerOption(p, draftOpt, activeSellers)).length;
       list.add(_SellerFilterOption(
         key: key,
         label: name,
         sellerId: s.id,
+        sellerCode: s.sellerCode,
+        logoUrl: s.shopImage,
+        aliases: aliases,
         productCount: count,
       ));
     }
@@ -432,11 +483,23 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         if (resolved != 'Unassigned' && !seenKeys.contains(p.sellerId)) {
           seenKeys.add(p.sellerId);
           seenIds.add(p.sellerId);
-          final count = _countProductsForSeller(p.sellerId, resolved, catalog);
+          final aliases = <String>{
+            if (_canonicalBrandKey(resolved).isNotEmpty) _canonicalBrandKey(resolved),
+            if (_canonicalBrandKey(p.brandName).isNotEmpty) _canonicalBrandKey(p.brandName),
+          };
+          final draftOpt = _SellerFilterOption(
+            key: p.sellerId,
+            label: resolved,
+            sellerId: p.sellerId,
+            aliases: aliases,
+            productCount: 0,
+          );
+          final count = catalog.where((item) => _matchesSellerOption(item, draftOpt, activeSellers)).length;
           list.add(_SellerFilterOption(
             key: p.sellerId,
             label: resolved,
             sellerId: p.sellerId,
+            aliases: aliases,
             productCount: count,
           ));
         }
@@ -846,6 +909,199 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
     }
   }
 
+  Future<void> _confirmBulkStatusChange(String targetStatus) async {
+    if (_selectedProductCodes.isEmpty || _isBulkUpdatingStatus) return;
+    final selectedProducts = widget.products
+        .where((p) => _selectedProductCodes.contains(p.productCode) || _selectedProductCodes.contains(p.id))
+        .toList();
+    final targetIds = selectedProducts
+        .map((p) => p.id.isNotEmpty ? p.id : p.productCode)
+        .where((id) => id.isNotEmpty)
+        .toList();
+    if (targetIds.isEmpty) return;
+
+    final isDraft = targetStatus == 'DRAFT';
+    final isArchive = targetStatus == 'ARCHIVED';
+    if (isDraft || isArchive) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            isArchive
+                ? 'Archive ${targetIds.length} selected product${targetIds.length > 1 ? 's' : ''}?'
+                : 'Move ${targetIds.length} selected product${targetIds.length > 1 ? 's' : ''} to Draft?',
+            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          content: Text(
+            'All selected products will immediately become unavailable on your public website. '
+            'Their images, variants, SKU, and order history will remain preserved and can be published again anytime.',
+            style: GoogleFonts.plusJakartaSans(fontSize: 13, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isArchive ? const Color(0xFF64748B) : const Color(0xFFD97706),
+                foregroundColor: Colors.white,
+              ),
+              child: Text(isArchive ? 'Archive All' : 'Move All to Draft'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    setState(() => _isBulkUpdatingStatus = true);
+    final bloc = context.read<ProductBloc>();
+    bloc.add(
+      BulkUpdateProductStatus(
+        productIds: targetIds,
+        status: targetStatus,
+        onSuccess: (updatedList) {
+          if (!mounted) return;
+          final byId = <String, Product>{};
+          for (final u in updatedList) {
+            if (u.id.isNotEmpty) byId[u.id] = u;
+            if (u.productCode.isNotEmpty) byId[u.productCode] = u;
+          }
+          setState(() {
+            _isBulkUpdatingStatus = false;
+            for (var i = 0; i < widget.products.length; i++) {
+              final cur = widget.products[i];
+              final replacement = byId[cur.id] ?? byId[cur.productCode];
+              if (replacement != null) {
+                widget.products[i] = replacement;
+              }
+            }
+            _selectedProductCodes.clear();
+          });
+          final label = targetStatus == 'PUBLISHED'
+              ? 'Published'
+              : (targetStatus == 'ARCHIVED' ? 'Archived' : 'Draft');
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '${updatedList.length} product${updatedList.length == 1 ? '' : 's'} moved to $label',
+                style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              backgroundColor: targetStatus == 'PUBLISHED' ? const Color(0xFF059669) : const Color(0xFF64748B),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        },
+        onError: (err) {
+          if (!mounted) return;
+          setState(() => _isBulkUpdatingStatus = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Bulk status update failed: $err',
+                style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              backgroundColor: const Color(0xFFDC2626),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _confirmAndChangeProductStatus(Product p, String targetStatus) async {
+    final targetId = p.id.isNotEmpty ? p.id : p.productCode;
+    if (targetId.isEmpty || _updatingStatusProductIds.contains(p.id)) return;
+
+    final currentNormalized = p.status.trim().toUpperCase();
+    final isCurrentlyPublished = currentNormalized == 'ACTIVE' || currentNormalized == 'PUBLISHED';
+    final isMovingToHidden = targetStatus == 'DRAFT' || targetStatus == 'ARCHIVED';
+
+    if (isCurrentlyPublished && isMovingToHidden) {
+      final isArchive = targetStatus == 'ARCHIVED';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            isArchive ? 'Archive this product?' : 'Move this product to Draft?',
+            style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          content: Text(
+            'This product will immediately become unavailable on your public website. '
+            'Your product information, images, variants, SKU, and order history will remain preserved and can be published again later.',
+            style: GoogleFonts.plusJakartaSans(fontSize: 13, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isArchive ? const Color(0xFF64748B) : const Color(0xFFD97706),
+                foregroundColor: Colors.white,
+              ),
+              child: Text(isArchive ? 'Archive' : 'Move to Draft'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    setState(() => _updatingStatusProductIds.add(p.id));
+    final bloc = context.read<ProductBloc>();
+    bloc.add(
+      UpdateProductStatus(
+        productId: targetId,
+        status: targetStatus,
+        onSuccess: (updatedProduct) {
+          if (!mounted) return;
+          setState(() {
+            _updatingStatusProductIds.remove(p.id);
+            final idx = widget.products.indexWhere(
+              (item) => (item.id.isNotEmpty && item.id == updatedProduct.id) || item.productCode == updatedProduct.productCode,
+            );
+            if (idx != -1) {
+              widget.products[idx] = updatedProduct;
+            }
+          });
+          final label = targetStatus == 'PUBLISHED'
+              ? 'Published'
+              : (targetStatus == 'ARCHIVED' ? 'Archived' : 'Draft');
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '${p.title} moved to $label',
+                style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              backgroundColor: targetStatus == 'PUBLISHED' ? const Color(0xFF059669) : const Color(0xFF64748B),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        },
+        onError: (err) {
+          if (!mounted) return;
+          setState(() => _updatingStatusProductIds.remove(p.id));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Failed to update status: $err',
+                style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              backgroundColor: const Color(0xFFDC2626),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -921,14 +1177,17 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
           : query.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
 
       final isAllSellers = activeSellerOption.key == 'All Sellers';
-      final matchSellerId = activeSellerOption.sellerId;
-      final matchSellerLabel = activeSellerOption.label.toLowerCase();
-      final filterSellerLower = _selectedSellerFilter.toLowerCase();
 
       filtered = catalog.where((p) {
-        // 1. Availability filter (fastest check)
+        // 1. Publication / Availability filter
         if (_selectedAvailabilityFilter == 'Available' && !p.isAvailable) return false;
         if (_selectedAvailabilityFilter == 'Hidden' && p.isAvailable) return false;
+        if (_selectedAvailabilityFilter == 'Published' &&
+            !const {'ACTIVE', 'PUBLISHED'}.contains(p.status.trim().toUpperCase())) return false;
+        if (_selectedAvailabilityFilter == 'Draft' &&
+            !const {'DRAFT', 'INACTIVE'}.contains(p.status.trim().toUpperCase())) return false;
+        if (_selectedAvailabilityFilter == 'Archived' &&
+            p.status.trim().toUpperCase() != 'ARCHIVED') return false;
 
         // 2. Stock filter (fast numeric check)
         if (_selectedStockFilter == 'In Stock' && p.stock <= 50) return false;
@@ -936,15 +1195,8 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         if (_selectedStockFilter == 'Out of Stock' && p.stock != 0) return false;
 
         // 3. Seller filter
-        if (!isAllSellers) {
-          final sellerMatches = (matchSellerId != null && p.sellerId == matchSellerId) ||
-              p.sellerId == _selectedSellerFilter ||
-              p.sellerName.toLowerCase() == matchSellerLabel ||
-              p.sellerName.toLowerCase() == filterSellerLower ||
-              p.vendor.toLowerCase() == matchSellerLabel ||
-              p.vendor.toLowerCase() == filterSellerLower ||
-              _resolveSellerName(p, activeSellers).toLowerCase() == matchSellerLabel;
-          if (!sellerMatches) return false;
+        if (!isAllSellers && !_matchesSellerOption(p, activeSellerOption, activeSellers)) {
+          return false;
         }
 
         // 4. Category filter
@@ -1127,6 +1379,47 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
+                  value: _selectedAvailabilityFilter,
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                  dropdownColor: surfaceColor,
+                  borderRadius: BorderRadius.circular(8),
+                  items: const [
+                    DropdownMenuItem(value: 'All Status', child: Text('All Status')),
+                    DropdownMenuItem(value: 'Published', child: Text('Published')),
+                    DropdownMenuItem(value: 'Draft', child: Text('Draft')),
+                    DropdownMenuItem(value: 'Archived', child: Text('Archived')),
+                    DropdownMenuItem(value: 'Available', child: Text('In Stock / Available')),
+                    DropdownMenuItem(value: 'Hidden', child: Text('Unavailable')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() {
+                        _selectedAvailabilityFilter = val;
+                        _currentPage = 1;
+                      });
+                    }
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+
+            // Seller Filter Dropdown (actual)
+            Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: borderColor),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
                   value: activeSellerOption.key,
                   icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
                   style: GoogleFonts.plusJakartaSans(
@@ -1144,12 +1437,34 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              isAll ? Icons.storefront_rounded : Icons.business_rounded,
-                              size: 14,
-                              color: const Color(0xFF059669),
-                            ),
-                            const SizedBox(width: 6),
+                            if (!isAll && opt.logoUrl != null && opt.logoUrl!.trim().isNotEmpty)
+                              Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                padding: const EdgeInsets.all(1.5),
+                                child: Image.network(
+                                  opt.logoUrl!.trim(),
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) => const Icon(
+                                    Icons.business_rounded,
+                                    size: 13,
+                                    color: Color(0xFF059669),
+                                  ),
+                                ),
+                              )
+                            else
+                              Icon(
+                                isAll ? Icons.storefront_rounded : Icons.business_rounded,
+                                size: 15,
+                                color: const Color(0xFF059669),
+                              ),
+                            const SizedBox(width: 7),
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 160),
                               child: Text(
@@ -1784,6 +2099,62 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                         ),
                       ),
                       const Spacer(),
+                      if (_isBulkUpdatingStatus) ...[
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Updating status...',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(width: 8),
+                      ] else ...[
+                        TextButton.icon(
+                          onPressed: () => _confirmBulkStatusChange('PUBLISHED'),
+                          icon: const Icon(Icons.public_rounded, size: 14, color: Color(0xFF059669)),
+                          label: Text(
+                            'Publish',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: const Color(0xFF059669)),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        TextButton.icon(
+                          onPressed: () => _confirmBulkStatusChange('DRAFT'),
+                          icon: const Icon(Icons.edit_note_rounded, size: 15, color: Color(0xFFD97706)),
+                          label: Text(
+                            'Move to Draft',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: const Color(0xFFD97706)),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        TextButton.icon(
+                          onPressed: () => _confirmBulkStatusChange('ARCHIVED'),
+                          icon: const Icon(Icons.inventory_2_outlined, size: 14, color: Color(0xFF64748B)),
+                          label: Text(
+                            'Archive',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: const Color(0xFF64748B)),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       TextButton.icon(
                         onPressed: () {
                           setState(() {
@@ -1981,7 +2352,12 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                         width: 110,
                         child: _buildSortableColHeader('status', 'AVAILABILITY', isDark),
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 116,
+                        child: _buildColHeader('STATUS', isDark),
+                      ),
+                      const SizedBox(width: 12),
                       SizedBox(
                         width: 88,
                         child: _buildColHeader('ACTIONS', isDark, alignRight: true),
@@ -2142,6 +2518,8 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                             }),
                             onToggleStatus: () => _toggleProductAvailability(p),
                             onToggleAvailability: () => _toggleProductAvailability(p),
+                            onChangePublicationStatus: (newStatus) => _confirmAndChangeProductStatus(p, newStatus),
+                            isUpdatingStatus: _updatingStatusProductIds.contains(p.id),
                             onDelete: () => _confirmPermanentDelete(context, p),
                             onView: () => widget.onOpenProductDetails(p, editMode: false),
                             onEdit: () => widget.onOpenProductDetails(p, editMode: true),
@@ -2167,6 +2545,8 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                               _selectedSellerFilter = name;
                               _currentPage = 1;
                             }),
+                            onChangePublicationStatus: (newStatus) => _confirmAndChangeProductStatus(p, newStatus),
+                            isUpdatingStatus: _updatingStatusProductIds.contains(p.id),
                             onDelete: () => _confirmPermanentDelete(context, p),
                             onView: () => widget.onOpenProductDetails(p, editMode: false),
                             onEdit: () => widget.onOpenProductDetails(p, editMode: true),

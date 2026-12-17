@@ -458,41 +458,153 @@ class _PartnerLeadsViewState extends State<PartnerLeadsView> {
                             ],
                           ),
                         ),
-                        PopupMenuButton<String>(
-                          tooltip: 'Change Status',
-                          onSelected: (v) => _updateStatus(lead, v),
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'NEW', child: Text('Mark as NEW')),
-                            PopupMenuItem(value: 'CONTACTED', child: Text('Mark as CONTACTED')),
-                            PopupMenuItem(value: 'APPROVED', child: Text('Mark as APPROVED')),
-                            PopupMenuItem(value: 'REJECTED', child: Text('Mark as REJECTED')),
-                          ],
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: borderColor),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text('Status', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: textPrimary)),
-                                const SizedBox(width: 4),
-                                Icon(Icons.arrow_drop_down_rounded, size: 18, color: textSecondary),
+                        if ((context.read<AuthBloc>().state.session?.isAdmin ?? false) ||
+                            (context.read<AuthBloc>().state.session?.hasPermission('LEADS_MANAGE') ?? false))
+                          Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            PopupMenuButton<String>(
+                              tooltip: 'Change Status',
+                              onSelected: (v) => _updateStatus(lead, v),
+                              itemBuilder: (_) => [
+                                for (final opt in const [
+                                  ('NEW', 'New', Color(0xFF2563EB)),
+                                  ('CONTACTED', 'Contacted', Color(0xFFD97706)),
+                                  ('APPROVED', 'Approved', Color(0xFF059669)),
+                                  ('REJECTED', 'Rejected', Color(0xFFDC2626)),
+                                ])
+                                  PopupMenuItem<String>(
+                                    value: opt.$1,
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            color: opt.$3,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            opt.$2,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 12.5,
+                                              fontWeight: lead.status == opt.$1
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        if (lead.status == opt.$1)
+                                          Icon(Icons.check_rounded, size: 16, color: opt.$3),
+                                      ],
+                                    ),
+                                  ),
                               ],
+                              child: Container(
+                                height: 34,
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                decoration: BoxDecoration(
+                                  color: stColor.withValues(alpha: 0.09),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: stColor.withValues(alpha: 0.35)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: stColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Text(
+                                      lead.status.isEmpty ? 'NEW' : lead.status,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: stColor,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(Icons.keyboard_arrow_down_rounded, size: 17, color: stColor),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          onPressed: () => _editNotes(lead),
-                          tooltip: 'Add / Edit Notes',
-                          icon: Icon(Icons.note_add_outlined, size: 18, color: textSecondary),
-                        ),
-                        IconButton(
-                          onPressed: () => _deleteLead(lead),
-                          tooltip: 'Delete Lead',
-                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                            InkWell(
+                              onTap: () => _editNotes(lead),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                height: 34,
+                                padding: const EdgeInsets.symmetric(horizontal: 11),
+                                decoration: BoxDecoration(
+                                  color: lead.notes.trim().isNotEmpty
+                                      ? const Color(0xFFD97706).withValues(alpha: 0.09)
+                                      : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: lead.notes.trim().isNotEmpty
+                                        ? const Color(0xFFD97706).withValues(alpha: 0.35)
+                                        : borderColor,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      lead.notes.trim().isNotEmpty
+                                          ? Icons.edit_note_rounded
+                                          : Icons.note_add_outlined,
+                                      size: 16,
+                                      color: lead.notes.trim().isNotEmpty
+                                          ? const Color(0xFFD97706)
+                                          : textSecondary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      lead.notes.trim().isNotEmpty ? 'Edit Note' : 'Add Note',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: lead.notes.trim().isNotEmpty
+                                            ? const Color(0xFFD97706)
+                                            : textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Tooltip(
+                              message: 'Delete Lead',
+                              child: InkWell(
+                                onTap: () => _deleteLead(lead),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFDC2626).withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: const Color(0xFFDC2626).withValues(alpha: 0.25)),
+                                  ),
+                                  child: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 17,
+                                    color: Color(0xFFDC2626),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

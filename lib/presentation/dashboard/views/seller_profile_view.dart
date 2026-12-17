@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/models/admin_user.dart';
 import '../../../core/models/seller.dart';
 import '../../../core/models/product.dart';
+import '../../../core/utils/seller_product_matcher.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/utils/india_location_helper.dart';
@@ -55,6 +56,8 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
   String? _pincodeStatusText;
   List<String> _extraPincodeCities = const [];
   String _pricingModel = 'MARKETPLACE';
+  int? _liveTotalOrders;
+  double? _liveGrossRevenue;
 
   // Staged documents during seller creation (Create Mode)
   PlatformFile? _stagedGstFile;
@@ -107,6 +110,22 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
     IndiaLocationHelper.fetchStates().then((_) {
       if (mounted) setState(() {});
     });
+    if (!_isCreating && _currentSeller.id.isNotEmpty) {
+      _loadSellerDashboardStats();
+    }
+  }
+
+  Future<void> _loadSellerDashboardStats() async {
+    try {
+      final data = await context
+          .read<AdminUserRepository>()
+          .getSellerDashboard(_currentSeller.id);
+      if (!mounted) return;
+      setState(() {
+        _liveTotalOrders = (data['totalOrders'] as num?)?.toInt();
+        _liveGrossRevenue = (data['grossRevenue'] as num?)?.toDouble();
+      });
+    } catch (_) {}
   }
 
   void _initControllers() {
@@ -616,10 +635,9 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
     final isWide = MediaQuery.of(context).size.width >= 960;
 
     // Filter products belonging to this seller
-    final sellerProducts = widget.allProducts.where((p) =>
-        p.sellerId == _currentSeller.id ||
-        (p.sellerName.isNotEmpty && p.sellerName.toLowerCase() == _currentSeller.tradeName.toLowerCase()) ||
-        (p.vendor.isNotEmpty && p.vendor.toLowerCase() == _currentSeller.tradeName.toLowerCase())).toList();
+    final sellerProducts = widget.allProducts
+        .where((p) => SellerProductMatcher.matches(_currentSeller, p))
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1497,8 +1515,8 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
   ) {
     final metrics = [
       {'label': 'Active Products', 'value': '$productCount', 'icon': Icons.inventory_2_rounded, 'color': const Color(0xFF059669)},
-      {'label': 'Total Orders', 'value': '${_currentSeller.totalOrders}', 'icon': Icons.shopping_bag_rounded, 'color': const Color(0xFF3B82F6)},
-      {'label': 'Gross Revenue', 'value': '₹${(_currentSeller.grossSalesValue / 100000).toStringAsFixed(1)}L', 'icon': Icons.currency_rupee_rounded, 'color': const Color(0xFF10B981)},
+      {'label': 'Total Orders', 'value': '${_liveTotalOrders ?? _currentSeller.totalOrders}', 'icon': Icons.shopping_bag_rounded, 'color': const Color(0xFF3B82F6)},
+      {'label': 'Gross Revenue', 'value': '₹${((_liveGrossRevenue ?? _currentSeller.grossSalesValue) / 100000).toStringAsFixed(1)}L', 'icon': Icons.currency_rupee_rounded, 'color': const Color(0xFF10B981)},
       {'label': 'Commission', 'value': '${_currentSeller.commissionPercentage}%', 'icon': Icons.percent_rounded, 'color': const Color(0xFF8B5CF6)},
     ];
 

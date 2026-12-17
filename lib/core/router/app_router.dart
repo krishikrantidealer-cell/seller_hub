@@ -75,6 +75,11 @@ class AppRouter {
         pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 4),
       ),
       GoRoute(
+        path: RouteNames.brands,
+        name: 'brands',
+        pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 5),
+      ),
+      GoRoute(
         path: '${RouteNames.catalog}/add-product',
         name: 'catalog-add-product',
         pageBuilder: (context, state) => _dashPage(1, catalogSubTab: 0, detailId: 'new'),

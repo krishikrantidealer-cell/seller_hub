@@ -187,6 +187,40 @@ class ToggleProductAvailability extends ProductEvent {
   List<Object?> get props => [productId, isAvailable];
 }
 
+class UpdateProductStatus extends ProductEvent {
+  final String productId;
+  final String status;
+  final void Function(Product updatedProduct)? onSuccess;
+  final void Function(String errorMessage)? onError;
+
+  const UpdateProductStatus({
+    required this.productId,
+    required this.status,
+    this.onSuccess,
+    this.onError,
+  });
+
+  @override
+  List<Object?> get props => [productId, status];
+}
+
+class BulkUpdateProductStatus extends ProductEvent {
+  final List<String> productIds;
+  final String status;
+  final void Function(List<Product> updatedProducts)? onSuccess;
+  final void Function(String errorMessage)? onError;
+
+  const BulkUpdateProductStatus({
+    required this.productIds,
+    required this.status,
+    this.onSuccess,
+    this.onError,
+  });
+
+  @override
+  List<Object?> get props => [productIds, status];
+}
+
 class SetDefaultProductVariant extends ProductEvent {
   final String productId;
   final String variantId;

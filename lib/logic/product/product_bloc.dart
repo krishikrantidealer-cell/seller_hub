@@ -30,6 +30,8 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     on<DeleteProductPermanently>(_onDeleteProductPermanently);
     on<DeleteMultipleProductsPermanently>(_onDeleteMultipleProductsPermanently);
     on<ToggleProductAvailability>(_onToggleProductAvailability);
+    on<UpdateProductStatus>(_onUpdateProductStatus);
+    on<BulkUpdateProductStatus>(_onBulkUpdateProductStatus);
     on<SetDefaultProductVariant>(_onSetDefaultProductVariant);
     on<UploadProductImages>(_onUploadProductImages);
     on<DeleteProductImages>(_onDeleteProductImages);
@@ -807,6 +809,108 @@ class ProductBloc extends Bloc<ProductEvent, ProductState> {
     } catch (e) {
       final message = e is ApiException ? e.message : 'Failed to update availability: $e';
       emit(previousState.copyWith(errorMessage: message));
+      event.onError?.call(message);
+    }
+  }
+
+  Future<void> _onUpdateProductStatus(
+    UpdateProductStatus event,
+    Emitter<ProductState> emit,
+  ) async {
+    try {
+      final updated = await productRepository.updateProductStatus(
+        productId: event.productId,
+        status: event.status,
+      );
+
+      final confirmedList = List<Product>.from(state.pageData.content);
+      final cIdx = confirmedList.indexWhere(
+        (p) => p.id == event.productId || p.productCode == event.productId,
+      );
+      if (cIdx != -1) {
+        confirmedList[cIdx] = updated;
+      }
+
+      final confirmedAll = List<Product>.from(state.allCatalogProducts);
+      final caIdx = confirmedAll.indexWhere(
+        (p) => p.id == event.productId || p.productCode == event.productId,
+      );
+      if (caIdx != -1) {
+        confirmedAll[caIdx] = updated;
+      }
+
+      final confirmedPageData = ProductPageData(
+        content: confirmedList,
+        page: state.pageData.page,
+        size: state.pageData.size,
+        totalElements: state.pageData.totalElements,
+        totalPages: state.pageData.totalPages,
+        first: state.pageData.first,
+        last: state.pageData.last,
+        count: confirmedList.length,
+      );
+
+      emit(state.copyWith(
+        status: ProductStatus.loaded,
+        pageData: confirmedPageData,
+        allCatalogProducts: confirmedAll,
+        errorMessage: null,
+      ));
+
+      event.onSuccess?.call(updated);
+    } catch (e) {
+      final message = e is ApiException ? e.message : 'Failed to update product status: $e';
+      emit(state.copyWith(errorMessage: message));
+      event.onError?.call(message);
+    }
+  }
+
+  Future<void> _onBulkUpdateProductStatus(
+    BulkUpdateProductStatus event,
+    Emitter<ProductState> emit,
+  ) async {
+    try {
+      final updatedList = await productRepository.bulkUpdateProductStatus(
+        productIds: event.productIds,
+        status: event.status,
+      );
+
+      final byId = <String, Product>{};
+      for (final p in updatedList) {
+        if (p.id.isNotEmpty) byId[p.id] = p;
+        if (p.productCode.isNotEmpty) byId[p.productCode] = p;
+      }
+
+      final confirmedList = state.pageData.content.map((p) {
+        return byId[p.id] ?? byId[p.productCode] ?? p;
+      }).toList();
+
+      final confirmedAll = state.allCatalogProducts.map((p) {
+        return byId[p.id] ?? byId[p.productCode] ?? p;
+      }).toList();
+
+      final confirmedPageData = ProductPageData(
+        content: confirmedList,
+        page: state.pageData.page,
+        size: state.pageData.size,
+        totalElements: state.pageData.totalElements,
+        totalPages: state.pageData.totalPages,
+        first: state.pageData.first,
+        last: state.pageData.last,
+        count: confirmedList.length,
+      );
+
+      emit(state.copyWith(
+        status: ProductStatus.loaded,
+        pageData: confirmedPageData,
+        allCatalogProducts: confirmedAll,
+        errorMessage: null,
+      ));
+
+      event.onSuccess?.call(updatedList);
+    } catch (e) {
+      final message = e is ApiException ? e.message : 'Failed to bulk update product status: $e';
+      emit(state.copyWith(errorMessage: message));
       event.onError?.call(message);
     }
   }

@@ -50,6 +50,18 @@ abstract class ProductRepository {
     required bool isAvailable,
   });
 
+  /// Update product publication status (DRAFT, PUBLISHED, ARCHIVED, ACTIVE, INACTIVE) via PATCH /api/v1/admin/products/{productId}/status
+  Future<Product> updateProductStatus({
+    required String productId,
+    required String status,
+  });
+
+  /// Bulk update product publication status via PATCH /api/v1/admin/products/status/bulk
+  Future<List<Product>> bulkUpdateProductStatus({
+    required List<String> productIds,
+    required String status,
+  });
+
   /// Set or unset a variant as the default for a product via PATCH /api/v1/admin/products/{productId}/variants/{variantId}/default
   Future<Product> setDefaultVariant({
     required String productId,

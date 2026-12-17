@@ -58,6 +58,8 @@ abstract class AdminUserRemoteDataSource {
     required String documentType,
     int index = 0,
   });
+
+  Future<Map<String, dynamic>> getSellerDashboard(String userId);
 }
 
 class AdminUserRemoteDataSourceImpl implements AdminUserRemoteDataSource {
@@ -349,6 +351,21 @@ class AdminUserRemoteDataSourceImpl implements AdminUserRemoteDataSource {
     throw ApiException(
       message: 'Failed to download seller document: HTTP ${response.statusCode}',
       statusCode: response.statusCode,
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> getSellerDashboard(String userId) async {
+    final response = await _apiClient.get(
+      ApiEndpoints.adminSellerDashboard(userId),
+      requiresAuth: true,
+    );
+    if (response['success'] == true && response['data'] is Map<String, dynamic>) {
+      return Map<String, dynamic>.from(response['data'] as Map);
+    }
+    throw ApiException(
+      message: response['message']?.toString() ?? 'Failed to load seller dashboard',
+      details: response,
     );
   }
 }

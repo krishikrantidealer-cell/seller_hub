@@ -35,6 +35,9 @@ class ApiEndpoints {
       '/api/v1/admin/products/$productId/permanent';
   static String adminProductAvailability(String productId) =>
       '/api/v1/admin/products/$productId/availability';
+  static String adminProductStatus(String productId) =>
+      '/api/v1/admin/products/$productId/status';
+  static const String adminProductsBulkStatus = '/api/v1/admin/products/status/bulk';
   static String adminProductVariantDefault(String productId, String variantId) =>
       '/api/v1/admin/products/$productId/variants/$variantId/default';
   static String adminProductReview(String productId) =>
@@ -58,6 +61,12 @@ class ApiEndpoints {
 
   /// Categories
   static const String categories = '/api/v1/categories';
+
+  /// Brands
+  static const String adminBrands = '/api/v1/admin/brands';
+  static String adminBrandVisibility(String brandId) =>
+      '/api/v1/admin/brands/$brandId/visibility';
+  static const String adminBrandsRecalculate = '/api/v1/admin/brands/recalculate';
   static const String adminCategories = '/api/v1/admin/categories';
   static String adminCategoryImage(String categoryId) =>
       '/api/v1/admin/categories/$categoryId/image';
@@ -107,6 +116,7 @@ class ApiEndpoints {
   static const String adminCreateCustomer = '/api/v1/admin/users/customers';
   static const String adminCreateSeller = '/api/v1/admin/users/sellers';
   static const String adminSellerUploadLogo = '/api/v1/admin/users/sellers/upload-logo';
+  static String adminSellerDashboard(String userId) => '/api/v1/admin/users/$userId/seller-dashboard';
   static String adminUserBlock(String userId) => '/api/v1/admin/users/$userId/block';
   static String adminUserById(String userId) => '/api/v1/admin/users/$userId';
   static String adminUserDeletion(String userId) => '/api/v1/admin/users/$userId/deletion';
@@ -115,11 +125,24 @@ class ApiEndpoints {
   static String adminSellerDocumentDownload(String userId, String documentType, int index) =>
       '/api/v1/admin/users/$userId/kyc-documents/$documentType/$index';
 
-  /// Sales Agents & RBAC
+  /// Sales Agents & Enterprise Access Management (RBAC)
+  static const String authMe = '/api/v1/auth/me';
   static const String adminSalesAgents = '/api/v1/admin/sales-agents';
   static String adminSalesAgentPermissions(String id) => '/api/v1/admin/sales-agents/$id/permissions';
   static String adminSalesAgentStatus(String id) => '/api/v1/admin/sales-agents/$id/status';
   static String adminSalesAgentById(String id) => '/api/v1/admin/sales-agents/$id';
+  static const String adminAccessOverview = '/api/v1/admin/access/overview';
+  static const String adminAccessPermissionsCatalog = '/api/v1/admin/access/permissions-catalog';
+  static const String adminAccessRoles = '/api/v1/admin/access/roles';
+  static String adminAccessRoleById(String id) => '/api/v1/admin/access/roles/$id';
+  static String adminAccessRoleDuplicate(String id) => '/api/v1/admin/access/roles/$id/duplicate';
+  static const String adminAccessStaff = '/api/v1/admin/access/staff';
+  static String adminAccessStaffById(String id) => '/api/v1/admin/access/staff/$id';
+  static String adminAccessStaffAccess(String id) => '/api/v1/admin/access/staff/$id/access';
+  static String adminAccessStaffRevokeSessions(String id) => '/api/v1/admin/access/staff/$id/revoke-sessions';
+  static const String adminAccessTempGrants = '/api/v1/admin/access/temp-grants';
+  static String adminAccessTempGrantRevoke(String id) => '/api/v1/admin/access/temp-grants/$id/revoke';
+  static const String adminAccessAuditLogs = '/api/v1/admin/access/audit-logs';
 
   /// Marketing Attribution & Intelligence
   static const String adminMarketingOverview = '/api/v1/admin/marketing/overview';

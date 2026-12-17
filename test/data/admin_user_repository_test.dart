@@ -154,6 +154,12 @@ class MockAdminUserRemoteDataSource implements AdminUserRemoteDataSource {
     if (throwError) throw Exception('Network error');
     return Uint8List.fromList([1, 2, 3, 4]);
   }
+
+  @override
+  Future<Map<String, dynamic>> getSellerDashboard(String userId) async {
+    if (throwError) throw Exception('Network error');
+    return {'totalOrders': 0, 'grossRevenue': 0.0};
+  }
 }
 
 class MockAdminUserLocalDataSource implements AdminUserLocalDataSource {

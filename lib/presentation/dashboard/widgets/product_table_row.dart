@@ -17,6 +17,8 @@ class ProductTableRow extends StatelessWidget {
   final ValueChanged<String> onSelectSeller;
   final VoidCallback onToggleStatus;
   final VoidCallback? onToggleAvailability;
+  final ValueChanged<String>? onChangePublicationStatus;
+  final bool isUpdatingStatus;
   final VoidCallback? onView;
   final VoidCallback? onDelete;
   final VoidCallback onEdit;
@@ -35,6 +37,8 @@ class ProductTableRow extends StatelessWidget {
     required this.onSelectSeller,
     required this.onToggleStatus,
     this.onToggleAvailability,
+    this.onChangePublicationStatus,
+    this.isUpdatingStatus = false,
     this.onView,
     this.onDelete,
     required this.onEdit,
@@ -521,7 +525,18 @@ class ProductTableRow extends StatelessWidget {
                 ),
               ),
 
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
+
+              // 7b. PUBLICATION STATUS (Width 116)
+              SizedBox(
+                width: 116,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _buildPublicationStatusControl(),
+                ),
+              ),
+
+              const SizedBox(width: 12),
 
               // 8. ACTIONS (Width 88)
               SizedBox(
@@ -584,6 +599,174 @@ class ProductTableRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPublicationStatusControl() {
+    final normalized = product.status.trim().toUpperCase();
+    final isPublished = normalized == 'ACTIVE' || normalized == 'PUBLISHED';
+    final isArchived = normalized == 'ARCHIVED';
+    final label = isPublished ? 'Published' : (isArchived ? 'Archived' : 'Draft');
+    final color = isPublished
+        ? const Color(0xFF059669)
+        : (isArchived ? const Color(0xFF64748B) : const Color(0xFFD97706));
+
+    if (isUpdatingStatus) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Saving...',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return PopupMenuButton<String>(
+      tooltip: 'Change publication status',
+      enabled: onChangePublicationStatus != null,
+      offset: const Offset(0, 34),
+      elevation: 8,
+      color: isDark ? const Color(0xFF1E293B) : Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: borderColor),
+      ),
+      onSelected: (val) {
+        final currentlyPublished = val == 'PUBLISHED' && isPublished;
+        final currentlyDraft = val == 'DRAFT' && !isPublished && !isArchived;
+        final currentlyArchived = val == 'ARCHIVED' && isArchived;
+        if (!currentlyPublished && !currentlyDraft && !currentlyArchived) {
+          onChangePublicationStatus?.call(val);
+        }
+      },
+      itemBuilder: (ctx) => [
+        _statusMenuItem(
+          value: 'PUBLISHED',
+          title: 'Publish',
+          subtitle: 'Live on website',
+          icon: Icons.public_rounded,
+          color: const Color(0xFF059669),
+          isSelected: isPublished,
+        ),
+        _statusMenuItem(
+          value: 'DRAFT',
+          title: 'Move to Draft',
+          subtitle: 'Paused & hidden',
+          icon: Icons.edit_note_rounded,
+          color: const Color(0xFFD97706),
+          isSelected: !isPublished && !isArchived,
+        ),
+        _statusMenuItem(
+          value: 'ARCHIVED',
+          title: 'Archive',
+          subtitle: 'Retired from catalog',
+          icon: Icons.inventory_2_outlined,
+          color: const Color(0xFF64748B),
+          isSelected: isArchived,
+        ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: color),
+          ],
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _statusMenuItem({
+    required String value,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required bool isSelected,
+  }) {
+    return PopupMenuItem<String>(
+      value: value,
+      height: 46,
+      child: Row(
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 15, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10,
+                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isSelected)
+            Icon(Icons.check_circle_rounded, size: 15, color: color),
+        ],
       ),
     );
   }

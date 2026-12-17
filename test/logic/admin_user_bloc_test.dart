@@ -195,6 +195,11 @@ class FakeAdminUserRepository implements AdminUserRepository {
   }) async {
     return Uint8List.fromList([1, 2, 3, 4]);
   }
+
+  @override
+  Future<Map<String, dynamic>> getSellerDashboard(String userId) async {
+    return {'totalOrders': 0, 'grossRevenue': 0.0};
+  }
 }
 
 void main() {

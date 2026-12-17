@@ -20,6 +20,8 @@ abstract class ProductRemoteDataSource {
   Future<void> deleteProductPermanently(String productId);
   Future<void> deleteMultipleProductsPermanently(List<String> productIds);
   Future<Product> updateProductAvailability(String productId, bool available);
+  Future<Product> updateProductStatus(String productId, String status);
+  Future<List<Product>> bulkUpdateProductStatus(List<String> productIds, String status);
   Future<Product> setDefaultVariant({
     required String productId,
     required String variantId,
@@ -260,6 +262,42 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     }
     throw const ApiException(
       message: 'Unexpected product availability response format from server.',
+    );
+  }
+
+  @override
+  Future<Product> updateProductStatus(String productId, String status) async {
+    final response = await _apiClient.patch(
+      ApiEndpoints.adminProductStatus(productId),
+      body: {'status': status},
+      requiresAuth: true,
+    );
+
+    final rawData = response['data'] ?? response;
+    if (rawData is Map) {
+      return Product.fromJson(Map<String, dynamic>.from(rawData));
+    }
+    throw const ApiException(
+      message: 'Unexpected product status response format from server.',
+    );
+  }
+
+  @override
+  Future<List<Product>> bulkUpdateProductStatus(List<String> productIds, String status) async {
+    final response = await _apiClient.patch(
+      ApiEndpoints.adminProductsBulkStatus,
+      body: {'productIds': productIds, 'status': status},
+      requiresAuth: true,
+    );
+    final rawData = response['data'] ?? response;
+    if (rawData is List) {
+      return rawData
+          .whereType<Map>()
+          .map((e) => Product.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    throw const ApiException(
+      message: 'Unexpected bulk product status response format from server.',
     );
   }
 

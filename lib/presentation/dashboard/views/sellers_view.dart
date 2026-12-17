@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/models/seller.dart';
 import '../../../core/models/product.dart';
+import '../../../core/utils/seller_product_matcher.dart';
 import '../../../logic/admin_user/admin_user_event.dart';
 import '../../../logic/admin_user/seller_bloc.dart';
 import '../widgets/create_seller_dialog.dart';
@@ -317,10 +318,9 @@ class _SellersViewState extends State<SellersView> {
                   separatorBuilder: (context, index) => Divider(height: 1, color: borderColor),
                   itemBuilder: (context, index) {
                     final seller = filtered[index];
-                    final productCount = widget.products.where((p) =>
-                        p.sellerId == seller.id ||
-                        (p.sellerName.isNotEmpty && p.sellerName.toLowerCase() == seller.tradeName.toLowerCase()) ||
-                        (p.vendor.isNotEmpty && p.vendor.toLowerCase() == seller.tradeName.toLowerCase())).length;
+                    final productCount = widget.products
+                        .where((p) => SellerProductMatcher.matches(seller, p))
+                        .length;
 
                     return isWide
                         ? _buildTableRow(context, seller, productCount, isDark, borderColor)

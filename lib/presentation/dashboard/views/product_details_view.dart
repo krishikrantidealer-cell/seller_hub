@@ -23,6 +23,7 @@ import '../../../logic/product/product_bloc.dart';
 import '../../../logic/product/product_event.dart';
 import '../widgets/app_product_image.dart';
 import '../widgets/app_html_editor.dart';
+import '../widgets/product_seo_card.dart';
 import '../widgets/technical_name_selector.dart';
 import '../widgets/variant_label_selector.dart';
 import '../widgets/variant_live_pricing.dart';
@@ -71,6 +72,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   late TextEditingController _collectionsController;
   late TextEditingController _subCollectionsController;
   late TextEditingController _descriptionController;
+  ProductSeoEditor? _seoEditor;
   late TextEditingController _techContentController;
   late TextEditingController _featuresController;
   late TextEditingController _benefitsController;
@@ -274,6 +276,12 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   }
 
   void _initControllers(Product p) {
+    // Dispose the previous editor after this frame, once its card has unmounted.
+    final previousSeoEditor = _seoEditor;
+    if (previousSeoEditor != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => previousSeoEditor.dispose());
+    }
+    _seoEditor = ProductSeoEditor.from(p.seo);
     if (widget.isCreateMode) {
       _workingVariants = [
         const ProductVariant(
@@ -953,6 +961,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
 
   @override
   void dispose() {
+    _seoEditor?.dispose();
     _titleController.dispose();
     _brandNameController.dispose();
     _techNameController.dispose();
@@ -1153,7 +1162,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       _syncCurrentVariantFromControllers();
     }
 
-    final validationError = _validateBeforeSave();
+    final validationError = _validateBeforeSave() ?? _seoEditor?.validate();
     if (validationError != null) {
       _showValidationError(validationError);
       return;
@@ -1251,6 +1260,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       isFeatured: _currentProduct.isFeatured,
       isMarketplace: _editIsMarketplace,
       variants: _workingVariants,
+      seo: _seoEditor?.toSeo(),
     );
 
     if (widget.isCreateMode) {
@@ -1678,6 +1688,19 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
               const SizedBox(height: 12),
               _buildDescriptionAndBenefitsCard(p, isDark, surfaceColor, borderColor, cardBgColor),
               const SizedBox(height: 12),
+              if (_seoEditor != null) ...[
+                ProductSeoCard(
+                  key: ValueKey(_seoEditor),
+                  editor: _seoEditor!,
+                  isEditing: _isEditing,
+                  isDark: isDark,
+                  decoration: _cardDecoration(surfaceColor, borderColor, isDark),
+                  currentTitle: () => _titleController.text,
+                  currentDescription: () => _descriptionController.text,
+                  productId: p.id,
+                ),
+                const SizedBox(height: 12),
+              ],
               _buildVariantsCard(p, isDark, surfaceColor, borderColor, cardBgColor),
             ],
           ),

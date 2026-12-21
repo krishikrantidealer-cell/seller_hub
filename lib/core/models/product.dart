@@ -1,5 +1,9 @@
 import 'package:equatable/equatable.dart';
 
+import 'product_seo.dart';
+
+export 'product_seo.dart';
+
 /// Dimensions model supporting both structured MongoDB Object & formatted text
 class ProductDimensions extends Equatable {
   final double length;
@@ -509,6 +513,9 @@ class Product extends Equatable {
   final DateTime? updatedAt;
   final int version;
 
+  /// Search engine listing; null when the backend did not send one (never overwritten then).
+  final ProductSeo? seo;
+
   // Fallback flat fields for direct access
   final String _flatVariant;
   final String _flatPackSize;
@@ -578,6 +585,7 @@ class Product extends Equatable {
     this.createdAt,
     this.updatedAt,
     this.version = 1,
+    this.seo,
     // Flat field properties
     String variant = '',
     String packSize = '',
@@ -1017,6 +1025,7 @@ class Product extends Equatable {
       createdAt: createdAt,
       updatedAt: updatedAt,
       version: version,
+      seo: ProductSeo.fromJsonOrNull(json['seo']),
       // Flat values
       variant: flatVariant,
       packSize: flatPackSize,
@@ -1099,6 +1108,7 @@ class Product extends Equatable {
     'productWeightUnit': productWeightUnit.isNotEmpty ? productWeightUnit : 'g',
     'isMarketplace': isMarketplace,
     if (ratings > 0) 'averageRating': ratings,
+    if (seo != null && !seo!.isEmpty) 'seo': seo!.toJson(),
     'variants': variants.isNotEmpty
         ? variants.map((v) => v.toAdminPayload()).toList()
         : [
@@ -1148,6 +1158,7 @@ class Product extends Equatable {
     if (productWeightUnit.isNotEmpty) payload['productWeightUnit'] = productWeightUnit;
     payload['isMarketplace'] = isMarketplace;
     if (ratings > 0) payload['averageRating'] = ratings;
+    if (seo != null) payload['seo'] = seo!.toJson();
 
     if (variants.isNotEmpty) {
       payload['variants'] = variants.map((v) => v.toAdminPayload()).toList();
@@ -1225,6 +1236,7 @@ class Product extends Equatable {
     'Product Weight': productWeight,
     'Product Weight Unit': productWeightUnit,
     'Dimmensions': dimensions,
+    if (seo != null) 'seo': seo!.toJson(),
   };
 
   Product copyWith({
@@ -1291,6 +1303,7 @@ class Product extends Equatable {
     DateTime? createdAt,
     DateTime? updatedAt,
     int? version,
+    ProductSeo? seo,
   }) {
     // If variants exist and caller did NOT explicitly pass a full variants list,
     // sync the default variant with any new top-level commercial parameters.
@@ -1385,6 +1398,7 @@ class Product extends Equatable {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       version: version ?? this.version,
+      seo: seo ?? this.seo,
       variant: variant ?? _flatVariant,
       packSize: packSize ?? _flatPackSize,
       displayRate: displayRate ?? _flatDisplayRate,
@@ -1428,6 +1442,7 @@ class Product extends Equatable {
     status,
     isDeleted,
     version,
+    seo,
     productImages,
     assignedCollections,
     ratings,

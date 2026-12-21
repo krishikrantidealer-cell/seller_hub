@@ -371,7 +371,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
     }
     // 2. Secondary match: sellerName or vendor name from product if available and meaningful
     final sellerNameCandidate = p.sellerName.isNotEmpty ? p.sellerName : p.vendor;
-    if (sellerNameCandidate.isNotEmpty && sellerNameCandidate != 'TEST DATA - temporary placeholder') {
+    if (sellerNameCandidate.isNotEmpty) {
       return sellerNameCandidate;
     }
     // 3. Fallback: formatted seller ID or Unassigned

@@ -1,17 +1,36 @@
-# seller_hub
+# seller_hub — KrishiDukaan Admin Panel
 
-A new Flutter project.
+Flutter web admin panel for the EBS team. Despite the folder name, this is the **admin** app, not the seller app.
 
-## Getting Started
+It manages products and variants, categories, collections, brands, technical names, hero banners, orders (including creating orders for customers and Shiprocket shipments), users, staff access and sales agents, sellers and their KYC documents, merchandising, and marketing/attribution. It talks to the backend's `/api/v1/admin/*` routes and signs in with an admin email OTP or password.
 
-This project is a starting point for a Flutter application.
+## Configuration
 
-A few resources to get you started if this is your first Flutter project:
+| `--dart-define` | Purpose | Default |
+|---|---|---|
+| `API_BASE_URL` | Backend API base URL | Production Cloud Run API |
+| `WS_BASE_URL` | Realtime WebSocket URL | Derived from the API URL |
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+The default points at **production**. For local work against a local backend, pass `--dart-define=API_BASE_URL=http://localhost:8080`.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Development
+
+```bash
+flutter pub get
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8080
+```
+
+## Production build and deploy
+
+```bash
+flutter build web --release
+docker build -t seller-hub .
+```
+
+The Docker image is nginx serving the prebuilt `build/web` folder (`nginx.conf`), listening on `$PORT` (8080) for Cloud Run. Run `flutter build web` before `docker build`; the image does not build Flutter itself.
+
+## Related apps
+
+- `ebs_biocrop_backend` — Spring Boot API used by all three web apps
+- `seller_website` — customer storefront (ebskrishidukaan.com)
+- `seller_portal` — seller panel

@@ -6,7 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/models/product_seo.dart';
 
-/// Holds the editable state of a product's search engine listing.
+const String _storefrontHost = 'ebskrishidukaan.com';
+
+/// Holds the editable state of a product's search engine listing and metafields.
 class ProductSeoEditor {
   final TextEditingController metaTitle;
   final TextEditingController metaDescription;
@@ -15,7 +17,15 @@ class ProductSeoEditor {
   final TextEditingController youtube;
   final TextEditingController videoDuration;
   final TextEditingController videoUploadDate;
-  final List<ProductFaqControllers> faqs;
+
+  /// FAQ Schema as FAQPage JSON-LD, like Shopify's "FAQ Schema" metafield.
+  final TextEditingController faqJson;
+
+  /// Parsed FAQs; kept in sync with [faqJson].
+  List<ProductFaq> faqs;
+
+  /// Set when [faqJson] has text that isn't a usable FAQPage block.
+  String? faqJsonError;
 
   ProductSeoEditor._({
     required this.metaTitle,
@@ -25,11 +35,13 @@ class ProductSeoEditor {
     required this.youtube,
     required this.videoDuration,
     required this.videoUploadDate,
+    required this.faqJson,
     required this.faqs,
   });
 
   factory ProductSeoEditor.from(ProductSeo? seo) {
     final s = seo ?? const ProductSeo();
+    final faqs = s.faqs.where((f) => f.question.trim().isNotEmpty && f.answer.trim().isNotEmpty).toList();
     return ProductSeoEditor._(
       metaTitle: TextEditingController(text: s.metaTitle),
       metaDescription: TextEditingController(text: s.metaDescription),
@@ -39,8 +51,59 @@ class ProductSeoEditor {
       videoDuration: TextEditingController(
           text: s.videoDuration.isEmpty ? '' : ProductSeo.durationToClock(s.videoDuration)),
       videoUploadDate: TextEditingController(text: s.videoUploadDate),
-      faqs: s.faqs.map((f) => ProductFaqControllers(f.question, f.answer)).toList(),
+      faqJson: TextEditingController(text: faqsToJsonLd(faqs)),
+      faqs: faqs,
     );
+  }
+
+  /// Pretty FAQPage JSON-LD for the given FAQs; empty string when there are none.
+  static String faqsToJsonLd(List<ProductFaq> faqs) {
+    if (faqs.isEmpty) return '';
+    final data = {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      'mainEntity': [
+        for (final f in faqs)
+          {
+            '@type': 'Question',
+            'name': f.question,
+            'acceptedAnswer': {'@type': 'Answer', 'text': f.answer},
+          },
+      ],
+    };
+    return const JsonEncoder.withIndent('  ').convert(data);
+  }
+
+  /// Re-reads [faqJson] after the user edits or pastes it.
+  void parseFaqJson() {
+    var raw = faqJson.text.trim();
+    if (raw.isEmpty) {
+      faqs = [];
+      faqJsonError = null;
+      return;
+    }
+    // Accept the JSON wrapped in a <script type="application/ld+json"> tag too.
+    raw = raw
+        .replaceAll(RegExp(r'<script[^>]*>', caseSensitive: false), '')
+        .replaceAll(RegExp(r'</script>', caseSensitive: false), '')
+        .trim();
+    try {
+      final found = ProductSeo.faqsFromJsonLd(jsonDecode(raw));
+      if (found.isEmpty) {
+        faqJsonError = 'No questions found. It should be a FAQPage block with a "mainEntity" list.';
+      } else {
+        faqs = found;
+        faqJsonError = null;
+      }
+    } on FormatException {
+      faqJsonError = 'This is not valid JSON. Check for a missing comma, quote or bracket.';
+    }
+  }
+
+  void setFaqs(List<ProductFaq> value) {
+    faqs = value;
+    faqJson.text = faqsToJsonLd(value);
+    faqJsonError = null;
   }
 
   ProductSeo toSeo() => ProductSeo(
@@ -48,53 +111,94 @@ class ProductSeoEditor {
         metaDescription: metaDescription.text.trim(),
         urlHandle: ProductSeo.handleize(urlHandle.text),
         overview: overview.text.trim(),
-        faqs: faqs
-            .map((f) => ProductFaq(question: f.question.text.trim(), answer: f.answer.text.trim()))
-            .where((f) => f.question.isNotEmpty || f.answer.isNotEmpty)
-            .toList(),
+        faqs: faqJson.text.trim().isEmpty ? const [] : faqs,
         youtubeVideoId: youtube.text.trim(),
         videoDuration: videoDuration.text.trim(),
         videoUploadDate: videoUploadDate.text.trim(),
       );
 
-  /// Returns a message when a FAQ has only a question or only an answer.
+  /// Returns a message describing the first problem, or null when everything can be saved.
   String? validate() {
-    for (final f in faqs) {
-      final q = f.question.text.trim();
-      final a = f.answer.text.trim();
-      if ((q.isEmpty) != (a.isEmpty)) {
-        return 'Each FAQ needs both a question and an answer.';
-      }
+    parseFaqJson();
+    if (faqJsonError != null) return 'FAQ Schema: $faqJsonError';
+    if (metaTitle.text.trim().length > ProductSeo.maxMetaTitle) {
+      return 'Page title can be at most ${ProductSeo.maxMetaTitle} characters.';
+    }
+    if (metaDescription.text.trim().length > ProductSeo.maxMetaDescription) {
+      return 'Meta description can be at most ${ProductSeo.maxMetaDescription} characters.';
+    }
+    final d = videoDuration.text.trim();
+    if (d.isNotEmpty &&
+        !RegExp(r'^(\d+:)?\d{1,2}:\d{2}$').hasMatch(d) &&
+        !RegExp(r'^PT(\d+H)?(\d+M)?(\d+S)?$', caseSensitive: false).hasMatch(d)) {
+      return 'Video duration should look like 2:30 or 1:02:30.';
     }
     return null;
   }
 
   void dispose() {
-    for (final c in [metaTitle, metaDescription, urlHandle, overview, youtube, videoDuration, videoUploadDate]) {
+    for (final c in [metaTitle, metaDescription, urlHandle, overview, youtube, videoDuration, videoUploadDate, faqJson]) {
       c.dispose();
     }
-    for (final f in faqs) {
-      f.dispose();
-    }
   }
 }
 
-class ProductFaqControllers {
-  final TextEditingController question;
-  final TextEditingController answer;
+class _Palette {
+  final bool dark;
+  const _Palette(this.dark);
 
-  ProductFaqControllers(String q, String a)
-      : question = TextEditingController(text: q),
-        answer = TextEditingController(text: a);
-
-  void dispose() {
-    question.dispose();
-    answer.dispose();
-  }
+  Color get text => dark ? Colors.white : const Color(0xFF303030);
+  Color get muted => dark ? const Color(0xFF94A3B8) : const Color(0xFF616161);
+  Color get subtle => dark ? const Color(0xFF64748B) : const Color(0xFF8A8A8A);
+  Color get border => dark ? const Color(0xFF334155) : const Color(0xFFE3E3E3);
+  Color get fieldBorder => dark ? const Color(0xFF475569) : const Color(0xFF8A8A8A);
+  Color get fieldFill => dark ? const Color(0xFF0F172A) : Colors.white;
+  Color get panel => dark ? const Color(0xFF111827) : const Color(0xFFF7F7F7);
+  Color get link => dark ? const Color(0xFF8AB4F8) : const Color(0xFF1A0DAB);
+  Color get accent => const Color(0xFF005BD3);
 }
 
-/// "Search engine listing" card, modelled on Shopify's product page section,
-/// plus FAQ, product video and overview fields.
+TextStyle _font(double size, Color color, {FontWeight weight = FontWeight.w400, double? height}) =>
+    GoogleFonts.inter(fontSize: size, color: color, fontWeight: weight, height: height);
+
+InputDecoration _fieldDecoration(_Palette c, {String? hint, Widget? prefix, Widget? suffix, bool error = false}) {
+  OutlineInputBorder b(Color color, [double w = 1]) =>
+      OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: color, width: w));
+  final edge = error ? const Color(0xFFD72C0D) : c.fieldBorder;
+  return InputDecoration(
+    isDense: true,
+    filled: true,
+    fillColor: c.fieldFill,
+    hintText: hint,
+    hintStyle: _font(13, c.subtle),
+    hintMaxLines: 5,
+    prefixIcon: prefix,
+    prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+    suffixIcon: suffix,
+    counterText: '',
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+    border: b(edge),
+    enabledBorder: b(edge),
+    disabledBorder: b(c.border),
+    focusedBorder: b(error ? const Color(0xFFD72C0D) : c.accent, 2),
+  );
+}
+
+Widget _cardHeader(_Palette c, String title, {Widget? trailing}) {
+  return Row(
+    children: [
+      Expanded(child: Text(title, style: _font(14.5, c.text, weight: FontWeight.w600))),
+      ?trailing,
+    ],
+  );
+}
+
+// ============================================================================
+// SEARCH ENGINE LISTING
+// ============================================================================
+
+/// Shopify-style "Search engine listing" card: Google preview, then page title,
+/// meta description and URL handle behind the edit button.
 class ProductSeoCard extends StatefulWidget {
   final ProductSeoEditor editor;
   final bool isEditing;
@@ -103,8 +207,7 @@ class ProductSeoCard extends StatefulWidget {
   final String Function() currentTitle;
   final String Function() currentDescription;
   final String productId;
-
-  static const String storefrontHost = 'ebskrishidukaan.com';
+  final String? previewImageUrl;
 
   const ProductSeoCard({
     super.key,
@@ -115,6 +218,7 @@ class ProductSeoCard extends StatefulWidget {
     required this.currentTitle,
     required this.currentDescription,
     required this.productId,
+    this.previewImageUrl,
   });
 
   @override
@@ -122,37 +226,33 @@ class ProductSeoCard extends StatefulWidget {
 }
 
 class _ProductSeoCardState extends State<ProductSeoCard> {
-  ProductSeoEditor get e => widget.editor;
+  bool _expanded = false;
 
-  Color get _text => widget.isDark ? Colors.white : const Color(0xFF0F172A);
-  Color get _muted => widget.isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-  Color get _fieldBorder => widget.isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+  ProductSeoEditor get e => widget.editor;
+  _Palette get c => _Palette(widget.isDark);
+
+  List<TextEditingController> get _watched => [e.metaTitle, e.metaDescription, e.urlHandle];
 
   @override
   void initState() {
     super.initState();
-    for (final c in [e.metaTitle, e.metaDescription, e.urlHandle]) {
-      c.addListener(_refresh);
+    _expanded = widget.isEditing;
+    for (final ctl in _watched) {
+      ctl.addListener(_refresh);
     }
   }
 
   @override
   void didUpdateWidget(covariant ProductSeoCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.editor != widget.editor) {
-      for (final c in [oldWidget.editor.metaTitle, oldWidget.editor.metaDescription, oldWidget.editor.urlHandle]) {
-        c.removeListener(_refresh);
-      }
-      for (final c in [e.metaTitle, e.metaDescription, e.urlHandle]) {
-        c.addListener(_refresh);
-      }
-    }
+    if (widget.isEditing && !oldWidget.isEditing) _expanded = true;
+    if (!widget.isEditing && oldWidget.isEditing) _expanded = false;
   }
 
   @override
   void dispose() {
-    for (final c in [e.metaTitle, e.metaDescription, e.urlHandle]) {
-      c.removeListener(_refresh);
+    for (final ctl in _watched) {
+      ctl.removeListener(_refresh);
     }
     super.dispose();
   }
@@ -161,14 +261,13 @@ class _ProductSeoCardState extends State<ProductSeoCard> {
     if (mounted) setState(() {});
   }
 
-  String _plainDescription() {
-    return widget
-        .currentDescription()
-        .replaceAll(RegExp(r'<[^>]+>'), ' ')
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
+  String _plainDescription() => widget
+      .currentDescription()
+      .replaceAll(RegExp(r'<[^>]+>'), ' ')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&amp;', '&')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 
   String get _previewTitle {
     final t = e.metaTitle.text.trim();
@@ -181,15 +280,19 @@ class _ProductSeoCardState extends State<ProductSeoCard> {
     final d = e.metaDescription.text.trim();
     if (d.isNotEmpty) return d;
     final plain = _plainDescription();
-    if (plain.isEmpty) return 'Add a meta description to control the text Google shows under your title.';
+    if (plain.isEmpty) return 'Add a description to see how this product might appear in a search engine listing.';
     return plain.length > 160 ? '${plain.substring(0, 157)}...' : plain;
   }
 
+  String get _effectiveHandle => ProductSeo.handleize(e.urlHandle.text);
+
   String get _previewUrl {
-    final handle = ProductSeo.handleize(e.urlHandle.text.isNotEmpty ? e.urlHandle.text : widget.currentTitle());
+    final handle = _effectiveHandle;
+    if (handle.isNotEmpty) return 'https://$_storefrontHost/product/$handle';
     final id = widget.productId;
-    if (handle.isEmpty) return 'https://${ProductSeoCard.storefrontHost}/product/${id.isEmpty ? '...' : id}';
-    return 'https://${ProductSeoCard.storefrontHost}/product/$handle${id.isEmpty ? '' : '-$id'}';
+    final slug = ProductSeo.handleize(widget.currentTitle());
+    if (id.isEmpty) return 'https://$_storefrontHost/product/${slug.isEmpty ? '…' : slug}';
+    return 'https://$_storefrontHost/product/${slug.isEmpty ? '' : '$slug-'}$id';
   }
 
   @override
@@ -200,133 +303,102 @@ class _ProductSeoCardState extends State<ProductSeoCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _header(Icons.travel_explore_rounded, 'Search engine listing',
-              'How this product appears on Google, WhatsApp and Facebook links.'),
-          const SizedBox(height: 12),
+          _cardHeader(
+            c,
+            'Search engine listing',
+            trailing: widget.isEditing
+                ? IconButton(
+                    tooltip: _expanded ? 'Hide fields' : 'Edit search engine listing',
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    style: IconButton.styleFrom(backgroundColor: c.panel),
+                    icon: Icon(_expanded ? Icons.expand_less_rounded : Icons.edit_outlined, size: 18, color: c.muted),
+                  )
+                : null,
+          ),
+          const SizedBox(height: 10),
           _googlePreview(),
-          const SizedBox(height: 14),
-          _label('Page title'),
-          _textField(e.metaTitle,
-              hint: 'e.g. Nitrobenzene 35% Flowering Booster – Flowie Booster NB 35%',
-              maxLength: ProductSeo.maxMetaTitle),
-          _counter(e.metaTitle.text.length, ProductSeo.maxMetaTitle),
-          const SizedBox(height: 10),
-          _label('Meta description'),
-          _textField(e.metaDescription,
-              hint: 'e.g. Flowering stimulant for more flowers & less flower drop. Dose 35–40 ml per 15 L pump...',
-              maxLength: ProductSeo.maxMetaDescription,
-              maxLines: 3),
-          _counter(e.metaDescription.text.length, ProductSeo.maxMetaDescription),
-          const SizedBox(height: 10),
-          _label('URL handle'),
-          Row(
-            children: [
-              Expanded(
-                child: Focus(
-                  onFocusChange: (hasFocus) {
-                    if (!hasFocus && e.urlHandle.text.isNotEmpty) {
-                      final cleaned = ProductSeo.handleize(e.urlHandle.text);
-                      if (cleaned != e.urlHandle.text) e.urlHandle.text = cleaned;
-                    }
-                  },
-                  child: _textField(e.urlHandle,
-                      hint: 'nitrobenzene-35-flowering-booster-flowie', prefix: 'product/', maxLength: 120),
-                ),
-              ),
-              if (widget.isEditing) ...[
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  onPressed: () {
-                    final generated = ProductSeo.handleize(widget.currentTitle());
-                    if (generated.isNotEmpty) e.urlHandle.text = generated;
-                  },
-                  icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
-                  label: Text('From title', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700)),
-                ),
-              ],
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(_previewUrl, style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: _muted)),
-          ),
-          const SizedBox(height: 18),
-          Divider(color: _fieldBorder),
-          const SizedBox(height: 10),
-          _header(Icons.short_text_rounded, 'Overview', 'A short summary shown above the full description.'),
-          const SizedBox(height: 8),
-          _textField(e.overview,
-              hint: 'e.g. Flowie Booster improves flowering and fruit set in cotton, chilli, tomato and soybean.',
-              maxLength: 3000,
-              maxLines: 3),
-          const SizedBox(height: 18),
-          Divider(color: _fieldBorder),
-          const SizedBox(height: 10),
-          _faqSection(),
-          const SizedBox(height: 18),
-          Divider(color: _fieldBorder),
-          const SizedBox(height: 10),
-          _videoSection(),
+          if (_expanded && widget.isEditing) ...[
+            const SizedBox(height: 18),
+            _pageTitleField(),
+            const SizedBox(height: 16),
+            _metaDescriptionField(),
+            const SizedBox(height: 16),
+            _urlHandleField(),
+          ],
         ],
       ),
     );
   }
 
-  Widget _header(IconData icon, String title, String subtitle) {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(7),
-          decoration: BoxDecoration(
-            color: const Color(0xFF2563EB).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, color: const Color(0xFF2563EB), size: 17),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14.5, fontWeight: FontWeight.w800, color: _text)),
-              Text(subtitle, style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: _muted)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _googlePreview() {
+    final image = widget.previewImageUrl;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: widget.isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _fieldBorder),
-      ),
-      child: Column(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: c.panel, borderRadius: BorderRadius.circular(12)),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('EBS Krishi Dukaan',
-              style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600, color: _text)),
-          Text(_previewUrl,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: _muted)),
-          const SizedBox(height: 4),
-          Text(_previewTitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.plusJakartaSans(
-                  fontSize: 16, fontWeight: FontWeight.w600, color: const Color(0xFF1A0DAB))),
-          const SizedBox(height: 2),
-          Text(_previewDescription,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: _muted, height: 1.4)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_previewTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: _font(17, c.link, weight: FontWeight.w500, height: 1.3)),
+                const SizedBox(height: 6),
+                Text(_previewDescription,
+                    maxLines: 3, overflow: TextOverflow.ellipsis, style: _font(13, c.muted, height: 1.45)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.border),
+                      ),
+                      child: const Icon(Icons.agriculture_rounded, size: 15, color: Color(0xFF059669)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('EBS Krishi Dukaan', style: _font(12.5, c.text, weight: FontWeight.w500)),
+                          Text(_previewUrl,
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: _font(12, c.muted)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (image != null && image.isNotEmpty) ...[
+            const SizedBox(width: 16),
+            Container(
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: c.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Image.network(
+                image,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) =>
+                    Icon(Icons.image_outlined, color: c.subtle, size: 28),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -334,257 +406,267 @@ class _ProductSeoCardState extends State<ProductSeoCard> {
 
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text,
-            style: GoogleFonts.plusJakartaSans(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: widget.isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569))),
+        child: Text(text, style: _font(13, c.text, weight: FontWeight.w500)),
       );
 
   Widget _counter(int used, int max) => Padding(
-        padding: const EdgeInsets.only(top: 4),
+        padding: const EdgeInsets.only(top: 6),
         child: Text('$used of $max characters used',
-            style: GoogleFonts.plusJakartaSans(
-                fontSize: 11.5, color: used > max ? const Color(0xFFDC2626) : _muted)),
+            style: _font(12, used >= max ? const Color(0xFFB98900) : c.muted)),
       );
 
-  Widget _textField(
-    TextEditingController controller, {
-    required String hint,
-    int? maxLength,
-    int maxLines = 1,
-    String? prefix,
-    Widget? suffix,
-    bool readOnly = false,
-    VoidCallback? onTap,
-  }) {
-    return TextField(
-      controller: controller,
-      readOnly: !widget.isEditing || readOnly,
-      onTap: widget.isEditing ? onTap : null,
-      maxLines: maxLines,
-      minLines: 1,
-      inputFormatters: maxLength != null ? [LengthLimitingTextInputFormatter(maxLength)] : null,
-      style: GoogleFonts.plusJakartaSans(fontSize: 13, color: _text),
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: widget.isEditing ? hint : '—',
-        hintStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: _muted.withValues(alpha: 0.7)),
-        prefixText: prefix,
-        prefixStyle: GoogleFonts.plusJakartaSans(fontSize: 13, color: _muted),
-        suffixIcon: suffix,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: _fieldBorder)),
-        enabledBorder:
-            OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: _fieldBorder)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.4)),
-      ),
-    );
-  }
-
-  // ---------------- FAQ ----------------
-
-  Widget _faqSection() {
+  Widget _pageTitleField() {
+    final title = widget.currentTitle().trim();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _header(Icons.quiz_outlined, 'FAQs',
-            'Shown on the product page and sent to Google as FAQ schema. ${e.faqs.length} added.'),
-        const SizedBox(height: 10),
-        if (e.faqs.isEmpty)
-          Text(widget.isEditing ? 'No FAQs yet. Add questions farmers often ask.' : 'No FAQs.',
-              style: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: _muted)),
-        for (var i = 0; i < e.faqs.length; i++) _faqRow(i),
-        if (widget.isEditing) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => setState(() => e.faqs.add(ProductFaqControllers('', ''))),
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: Text('Add FAQ', style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700)),
-              ),
-              TextButton.icon(
-                onPressed: _importFaqJson,
-                icon: const Icon(Icons.data_object_rounded, size: 16),
-                label: Text('Paste FAQ schema JSON (from Shopify)',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-        ],
+        _label('Page title'),
+        TextField(
+          controller: e.metaTitle,
+          maxLength: ProductSeo.maxMetaTitle,
+          maxLengthEnforcement: MaxLengthEnforcement.enforced,
+          style: _font(13.5, c.text),
+          decoration: _fieldDecoration(c, hint: title.isEmpty ? null : title),
+        ),
+        _counter(e.metaTitle.text.length, ProductSeo.maxMetaTitle),
       ],
     );
   }
 
-  Widget _faqRow(int i) {
-    final f = e.faqs[i];
+  Widget _metaDescriptionField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label('Meta description'),
+        TextField(
+          controller: e.metaDescription,
+          maxLength: ProductSeo.maxMetaDescription,
+          maxLengthEnforcement: MaxLengthEnforcement.enforced,
+          minLines: 4,
+          maxLines: 6,
+          keyboardType: TextInputType.multiline,
+          style: _font(13.5, c.text, height: 1.45),
+          decoration: _fieldDecoration(c,
+              hint: 'Describe the product for search results, e.g. what it does, the dose and which crops.'),
+        ),
+        _counter(e.metaDescription.text.length, ProductSeo.maxMetaDescription),
+      ],
+    );
+  }
+
+  Widget _urlHandleField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: _label('URL handle')),
+            TextButton(
+              onPressed: () {
+                final generated = ProductSeo.handleize(widget.currentTitle());
+                if (generated.isNotEmpty) e.urlHandle.text = generated;
+              },
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text('Use product title', style: _font(12.5, c.accent, weight: FontWeight.w500)),
+            ),
+          ],
+        ),
+        Focus(
+          onFocusChange: (hasFocus) {
+            if (!hasFocus && e.urlHandle.text.isNotEmpty) {
+              final cleaned = ProductSeo.handleize(e.urlHandle.text);
+              if (cleaned != e.urlHandle.text) e.urlHandle.text = cleaned;
+            }
+          },
+          child: TextField(
+            controller: e.urlHandle,
+            maxLength: 120,
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\- ]'))],
+            style: _font(13.5, c.text),
+            decoration: _fieldDecoration(
+              c,
+              hint: ProductSeo.handleize(widget.currentTitle()),
+              prefix: Padding(
+                padding: const EdgeInsets.only(left: 12, right: 2),
+                child: Text('product/', style: _font(13.5, c.muted)),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _effectiveHandle.isEmpty ? 'Leave empty to keep the current link: $_previewUrl' : _previewUrl,
+          style: _font(12, c.muted),
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// PRODUCT METAFIELDS
+// ============================================================================
+
+/// Shopify-style "Product metafields" list: FAQ Schema, video details, YouTube id and overview.
+class ProductMetafieldsCard extends StatefulWidget {
+  final ProductSeoEditor editor;
+  final bool isEditing;
+  final bool isDark;
+  final BoxDecoration decoration;
+
+  const ProductMetafieldsCard({
+    super.key,
+    required this.editor,
+    required this.isEditing,
+    required this.isDark,
+    required this.decoration,
+  });
+
+  @override
+  State<ProductMetafieldsCard> createState() => _ProductMetafieldsCardState();
+}
+
+class _ProductMetafieldsCardState extends State<ProductMetafieldsCard> {
+  final Set<String> _revealed = {};
+
+  ProductSeoEditor get e => widget.editor;
+  _Palette get c => _Palette(widget.isDark);
+
+  bool _show(String key, TextEditingController ctl) => ctl.text.trim().isNotEmpty || _revealed.contains(key);
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[
+      _row('FAQ Schema', _faqValue(), alignTop: true),
+      _row('Video Duration', _textValue('duration', e.videoDuration, hint: 'e.g. 2:30')),
+      _row('Video Upload Date', _dateValue()),
+      _row('YouTube Video ID', _textValue('youtube', e.youtube, hint: 'Video ID or YouTube link')),
+      _row('Overview',
+          _textValue('overview', e.overview, hint: 'Short summary shown above the description', maxLines: 4),
+          alignTop: true),
+    ];
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _fieldBorder),
-      ),
+      padding: const EdgeInsets.all(16),
+      decoration: widget.decoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text('FAQ ${i + 1}',
-                  style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: _muted)),
-              const Spacer(),
-              if (widget.isEditing) ...[
-                IconButton(
-                  tooltip: 'Move up',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: i == 0
-                      ? null
-                      : () => setState(() {
-                            final item = e.faqs.removeAt(i);
-                            e.faqs.insert(i - 1, item);
-                          }),
-                  icon: const Icon(Icons.arrow_upward_rounded, size: 16),
-                ),
-                IconButton(
-                  tooltip: 'Remove',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => e.faqs.removeAt(i).dispose()),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
-                ),
+          _cardHeader(c, 'Product metafields'),
+          const SizedBox(height: 10),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: c.border),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: c.border),
+                  rows[i],
+                ],
               ],
-            ],
+            ),
           ),
-          const SizedBox(height: 6),
-          _textField(f.question, hint: 'Question, e.g. What is the dose per acre?', maxLength: 300),
-          const SizedBox(height: 8),
-          _textField(f.answer, hint: 'Answer', maxLength: 3000, maxLines: 4),
         ],
       ),
     );
   }
 
-  Future<void> _importFaqJson() async {
-    final input = TextEditingController();
-    final pasted = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Paste FAQ schema JSON'),
-        content: SizedBox(
-          width: 560,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Copy the "FAQ Schema" metafield from Shopify and paste it here. '
-                  'The questions and answers will be added below.'),
-              const SizedBox(height: 10),
-              TextField(
-                controller: input,
-                maxLines: 12,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  hintText: '{ "@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [...] }',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, input.text), child: const Text('Import')),
-        ],
-      ),
-    );
-    input.dispose();
-    if (pasted == null || pasted.trim().isEmpty || !mounted) return;
-
-    var raw = pasted.trim();
-    // Accept the JSON wrapped in a <script type="application/ld+json"> tag too.
-    raw = raw.replaceAll(RegExp(r'<script[^>]*>', caseSensitive: false), '').replaceAll(RegExp(r'</script>', caseSensitive: false), '');
-    List<ProductFaq> found;
-    try {
-      found = ProductSeo.faqsFromJsonLd(jsonDecode(raw));
-    } catch (_) {
-      found = const [];
-    }
-    if (!mounted) return;
-    if (found.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No questions found. Check that the JSON is a complete FAQPage block.')),
+  Widget _row(String label, Widget value, {bool alignTop = false}) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final narrow = constraints.maxWidth < 520;
+      final labelWidget = Padding(
+        padding: EdgeInsets.only(top: alignTop && !narrow ? 10 : 0),
+        child: Text(label, style: _font(13, c.text, weight: FontWeight.w500)),
       );
-      return;
-    }
-    setState(() {
-      // Replace empty placeholder rows, then append.
-      e.faqs.removeWhere((f) {
-        final empty = f.question.text.trim().isEmpty && f.answer.text.trim().isEmpty;
-        if (empty) f.dispose();
-        return empty;
-      });
-      for (final f in found) {
-        e.faqs.add(ProductFaqControllers(f.question, f.answer));
+      if (narrow) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [labelWidget, const SizedBox(height: 8), value],
+          ),
+        );
       }
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: alignTop ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+          children: [
+            SizedBox(width: 200, child: labelWidget),
+            const SizedBox(width: 12),
+            Expanded(child: value),
+          ],
+        ),
+      );
     });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Imported ${found.length} FAQs.')));
   }
 
-  // ---------------- Video ----------------
+  Widget _addChip(VoidCallback onTap) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(Icons.add_rounded, size: 16, color: c.muted),
+        label: Text('Add', style: _font(12.5, c.text, weight: FontWeight.w500)),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          minimumSize: const Size(0, 30),
+          side: BorderSide(color: c.border),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+    );
+  }
 
-  Widget _videoSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _header(Icons.play_circle_outline_rounded, 'Product video (YouTube)',
-            'Shown on the product page. Add the upload date so Google can show the video in search.'),
-        const SizedBox(height: 10),
-        _label('YouTube link or video ID'),
-        _textField(e.youtube, hint: 'e.g. https://www.youtube.com/watch?v=dQw4w9WgXcQ', maxLength: 300),
-        const SizedBox(height: 10),
-        LayoutBuilder(builder: (context, constraints) {
-          final narrow = constraints.maxWidth < 460;
-          final duration = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _label('Video duration'),
-              _textField(e.videoDuration, hint: 'e.g. 2:30', maxLength: 20),
-            ],
-          );
-          final date = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _label('Video upload date'),
-              _textField(
-                e.videoUploadDate,
-                hint: 'Pick a date',
-                readOnly: true,
-                onTap: _pickDate,
-                suffix: widget.isEditing && e.videoUploadDate.text.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear',
-                        icon: const Icon(Icons.close_rounded, size: 16),
-                        onPressed: () => setState(() => e.videoUploadDate.clear()),
-                      )
-                    : const Icon(Icons.calendar_month_outlined, size: 16),
+  Widget _readOnly(String text) {
+    if (text.trim().isEmpty) return Text('—', style: _font(13, c.subtle));
+    return SelectableText(text, style: _font(13, c.text, height: 1.4));
+  }
+
+  Widget _textValue(String key, TextEditingController ctl, {required String hint, int maxLines = 1}) {
+    if (!widget.isEditing) return _readOnly(ctl.text);
+    if (!_show(key, ctl)) return _addChip(() => setState(() => _revealed.add(key)));
+    return TextField(
+      controller: ctl,
+      autofocus: _revealed.contains(key) && ctl.text.isEmpty,
+      minLines: 1,
+      maxLines: maxLines,
+      style: _font(13.5, c.text),
+      decoration: _fieldDecoration(c, hint: hint),
+    );
+  }
+
+  Widget _dateValue() {
+    final ctl = e.videoUploadDate;
+    if (!widget.isEditing) return _readOnly(ctl.text);
+    if (!_show('date', ctl)) {
+      return _addChip(() async {
+        setState(() => _revealed.add('date'));
+        await _pickDate();
+      });
+    }
+    return TextField(
+      controller: ctl,
+      readOnly: true,
+      onTap: _pickDate,
+      style: _font(13.5, c.text),
+      decoration: _fieldDecoration(
+        c,
+        hint: 'Pick a date',
+        suffix: ctl.text.isEmpty
+            ? Icon(Icons.calendar_today_outlined, size: 16, color: c.muted)
+            : IconButton(
+                tooltip: 'Clear',
+                icon: Icon(Icons.close_rounded, size: 16, color: c.muted),
+                onPressed: () => setState(() => ctl.clear()),
               ),
-            ],
-          );
-          if (narrow) {
-            return Column(children: [duration, const SizedBox(height: 10), date]);
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: duration),
-              const SizedBox(width: 12),
-              Expanded(child: date),
-            ],
-          );
-        }),
-      ],
+      ),
     );
   }
 
@@ -602,5 +684,225 @@ class _ProductSeoCardState extends State<ProductSeoCard> {
     final m = picked.month.toString().padLeft(2, '0');
     final d = picked.day.toString().padLeft(2, '0');
     setState(() => e.videoUploadDate.text = '$y-$m-$d');
+  }
+
+  Widget _faqValue() {
+    if (!widget.isEditing) {
+      if (e.faqs.isEmpty) return _readOnly('');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _jsonBox(readOnly: true),
+          const SizedBox(height: 6),
+          Text('${e.faqs.length} question${e.faqs.length == 1 ? '' : 's'}', style: _font(12, c.muted)),
+        ],
+      );
+    }
+    if (!_show('faq', e.faqJson)) {
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          _addChip(() => setState(() => _revealed.add('faq'))),
+          TextButton(
+            onPressed: _openQuestionEditor,
+            child: Text('Add questions one by one', style: _font(12.5, c.accent, weight: FontWeight.w500)),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _jsonBox(readOnly: false),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                e.faqJsonError ??
+                    (e.faqs.isEmpty
+                        ? 'Paste the FAQ Schema JSON from Shopify, or add questions one by one.'
+                        : '${e.faqs.length} question${e.faqs.length == 1 ? '' : 's'} found'),
+                style: _font(12, e.faqJsonError != null ? const Color(0xFFD72C0D) : c.muted),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _openQuestionEditor,
+              icon: Icon(Icons.edit_note_rounded, size: 18, color: c.accent),
+              label: Text('Edit as questions', style: _font(12.5, c.accent, weight: FontWeight.w500)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _jsonBox({required bool readOnly}) {
+    return TextField(
+      controller: e.faqJson,
+      readOnly: readOnly,
+      autofocus: !readOnly && e.faqJson.text.isEmpty && _revealed.contains('faq'),
+      minLines: 4,
+      maxLines: 10,
+      keyboardType: TextInputType.multiline,
+      onChanged: (_) => setState(e.parseFaqJson),
+      style: GoogleFonts.robotoMono(fontSize: 12, color: c.text, height: 1.4),
+      decoration: _fieldDecoration(
+        c,
+        hint: '{\n  "@context": "https://schema.org",\n  "@type": "FAQPage",\n  "mainEntity": [ ... ]\n}',
+        error: !readOnly && e.faqJsonError != null,
+      ).copyWith(fillColor: c.panel),
+    );
+  }
+
+  Future<void> _openQuestionEditor() async {
+    final result = await showDialog<List<ProductFaq>>(
+      context: context,
+      builder: (ctx) => _FaqQuestionDialog(initial: e.faqs, palette: c),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      e.setFaqs(result);
+      if (result.isNotEmpty) _revealed.add('faq');
+    });
+  }
+}
+
+class _FaqQuestionDialog extends StatefulWidget {
+  final List<ProductFaq> initial;
+  final _Palette palette;
+
+  const _FaqQuestionDialog({required this.initial, required this.palette});
+
+  @override
+  State<_FaqQuestionDialog> createState() => _FaqQuestionDialogState();
+}
+
+class _FaqQuestionDialogState extends State<_FaqQuestionDialog> {
+  late final List<(TextEditingController, TextEditingController)> _rows;
+  String? _error;
+
+  _Palette get c => widget.palette;
+
+  @override
+  void initState() {
+    super.initState();
+    _rows = widget.initial
+        .map((f) => (TextEditingController(text: f.question), TextEditingController(text: f.answer)))
+        .toList();
+    if (_rows.isEmpty) _rows.add((TextEditingController(), TextEditingController()));
+  }
+
+  @override
+  void dispose() {
+    for (final (q, a) in _rows) {
+      q.dispose();
+      a.dispose();
+    }
+    super.dispose();
+  }
+
+  void _save() {
+    final out = <ProductFaq>[];
+    for (final (q, a) in _rows) {
+      final qt = q.text.trim();
+      final at = a.text.trim();
+      if (qt.isEmpty && at.isEmpty) continue;
+      if (qt.isEmpty || at.isEmpty) {
+        setState(() => _error = 'Each FAQ needs both a question and an answer.');
+        return;
+      }
+      out.add(ProductFaq(question: qt, answer: at));
+    }
+    Navigator.pop(context, out);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('FAQ questions', style: _font(16, c.text, weight: FontWeight.w600)),
+      content: SizedBox(
+        width: 620,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < _rows.length; i++)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: c.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text('Question ${i + 1}', style: _font(12.5, c.muted, weight: FontWeight.w600)),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: 'Move up',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: i == 0
+                                ? null
+                                : () => setState(() {
+                                      final row = _rows.removeAt(i);
+                                      _rows.insert(i - 1, row);
+                                    }),
+                            icon: const Icon(Icons.arrow_upward_rounded, size: 16),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(() {
+                              final (q, a) = _rows.removeAt(i);
+                              q.dispose();
+                              a.dispose();
+                            }),
+                            icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFD72C0D)),
+                          ),
+                        ],
+                      ),
+                      TextField(
+                        controller: _rows[i].$1,
+                        maxLength: 300,
+                        style: _font(13.5, c.text),
+                        decoration: _fieldDecoration(c, hint: 'e.g. What is the dose per acre?'),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _rows[i].$2,
+                        maxLength: 3000,
+                        minLines: 2,
+                        maxLines: 5,
+                        style: _font(13.5, c.text),
+                        decoration: _fieldDecoration(c, hint: 'Answer'),
+                      ),
+                    ],
+                  ),
+                ),
+              TextButton.icon(
+                onPressed: () => setState(() => _rows.add((TextEditingController(), TextEditingController()))),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add question'),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_error!, style: _font(12.5, const Color(0xFFD72C0D))),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _save, child: const Text('Done')),
+      ],
+    );
   }
 }

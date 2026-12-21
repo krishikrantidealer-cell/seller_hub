@@ -1698,6 +1698,19 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                   currentTitle: () => _titleController.text,
                   currentDescription: () => _descriptionController.text,
                   productId: p.id,
+                  previewImageUrl: p.productImages.isNotEmpty
+                      ? (p.productImages.first.midUrl.isNotEmpty
+                          ? p.productImages.first.midUrl
+                          : p.productImages.first.lowUrl)
+                      : (p.images.isNotEmpty ? p.images.first : null),
+                ),
+                const SizedBox(height: 12),
+                ProductMetafieldsCard(
+                  key: ValueKey(_seoEditor),
+                  editor: _seoEditor!,
+                  isEditing: _isEditing,
+                  isDark: isDark,
+                  decoration: _cardDecoration(surfaceColor, borderColor, isDark),
                 ),
                 const SizedBox(height: 12),
               ],

@@ -1043,7 +1043,10 @@ class _AddProductDialogState extends State<AddProductDialog> with SingleTickerPr
   }
 
   void _applySellerPricingModel(AdminUser? seller) {
-    final sellerBrand = (seller?.brandName ?? '').trim();
+    final sellerBrands = seller?.brandNames ?? const [];
+    final sellerBrand = sellerBrands.isNotEmpty
+        ? sellerBrands.first
+        : (seller?.brandName ?? '').trim();
     if (sellerBrand.isNotEmpty) {
       _brandNameController.text = sellerBrand;
     }

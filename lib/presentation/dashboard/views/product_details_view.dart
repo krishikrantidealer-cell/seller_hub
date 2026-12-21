@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import '../../../core/models/admin_brand.dart';
 import '../../../core/models/admin_user.dart';
 import '../../../core/models/category.dart';
 import '../../../core/models/collection.dart';
 import '../../../core/models/product.dart';
 import '../../../core/utils/file_download_helper.dart';
+import '../../../data/services/brand_admin_api_service.dart';
 import '../../../logic/admin_user/seller_bloc.dart';
 import '../../../logic/auth/auth_bloc.dart';
 import '../../../logic/category/category_bloc.dart';
@@ -138,12 +140,15 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   bool _pointerDownOnSave = false;
   bool _collectionsHydrated = false;
 
+  List<AdminBrand> _brands = BrandAdminApiService.instance.cachedBrands;
+
   @override
   void initState() {
     super.initState();
     _currentProduct = widget.product;
     _isEditing = widget.startInEditMode || widget.isCreateMode;
     _initControllers(_currentProduct);
+    _loadBrands();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -663,7 +668,10 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   }
 
   void _applySellerPricingModel(AdminUser? seller, {bool autoFillBrand = false}) {
-    final sellerBrand = (seller?.brandName ?? '').trim();
+    final sellerBrands = seller?.brandNames ?? const [];
+    final sellerBrand = sellerBrands.isNotEmpty
+        ? sellerBrands.first
+        : (seller?.brandName ?? '').trim();
     if (sellerBrand.isNotEmpty && (autoFillBrand || _brandNameController.text.trim().isEmpty)) {
       _brandNameController.text = sellerBrand;
     }
@@ -1753,13 +1761,9 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                     readOnly: !_isEditing,
                   ),
                   const SizedBox(height: 12),
-                  _buildField(
-                    controller: _brandNameController,
-                    label: 'Brand Name',
-                    hint: 'e.g. Bayer, Syngenta, UPL, Biocrop',
+                  _buildBrandDropdownField(
                     isDark: isDark,
                     borderColor: borderColor,
-                    readOnly: !_isEditing,
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -4600,6 +4604,203 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
               onChanged: readOnly ? null : onChanged,
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _loadBrands({int attempt = 0}) async {
+    try {
+      final list = await BrandAdminApiService.instance.listBrands();
+      if (!mounted) return;
+      if (list.isEmpty && attempt < 2) {
+        Future.delayed(const Duration(milliseconds: 900), () {
+          if (mounted) _loadBrands(attempt: attempt + 1);
+        });
+        return;
+      }
+      setState(() => _brands = list);
+    } catch (_) {
+      if (mounted && attempt < 2) {
+        Future.delayed(const Duration(milliseconds: 900), () {
+          if (mounted) _loadBrands(attempt: attempt + 1);
+        });
+      }
+    }
+  }
+
+  Widget _buildBrandDropdownField({
+    required bool isDark,
+    required Color borderColor,
+  }) {
+    if (!_isEditing) {
+      return _buildField(
+        controller: _brandNameController,
+        label: 'Brand Name',
+        hint: 'Not specified',
+        isDark: isDark,
+        borderColor: borderColor,
+        readOnly: true,
+      );
+    }
+
+    final current = _brandNameController.text.trim();
+    final sellerUsers = context.watch<SellerBloc>().state.users;
+    final selectedSeller = _selectedSellerId.isNotEmpty
+        ? sellerUsers.where((s) => s.id == _selectedSellerId).firstOrNull
+        : null;
+    final sellerBrandNames = selectedSeller?.brandNames ?? const <String>[];
+
+    final orderedNames = <String>[];
+    final seenLower = <String>{};
+    final brandByLower = <String, AdminBrand>{};
+    for (final b in _brands) {
+      final n = b.name.trim();
+      if (n.isNotEmpty) brandByLower[n.toLowerCase()] = b;
+    }
+
+    for (final sBrand in sellerBrandNames) {
+      final t = sBrand.trim();
+      if (t.isNotEmpty && seenLower.add(t.toLowerCase())) {
+        orderedNames.add(brandByLower[t.toLowerCase()]?.name.trim() ?? t);
+      }
+    }
+    for (final b in _brands) {
+      final n = b.name.trim();
+      if (n.isNotEmpty && seenLower.add(n.toLowerCase())) {
+        orderedNames.add(n);
+      }
+    }
+    if (current.isNotEmpty && seenLower.add(current.toLowerCase())) {
+      orderedNames.insert(0, current);
+    }
+
+    final matchedCurrent = current.isEmpty
+        ? ''
+        : orderedNames.firstWhere(
+            (n) => n.toLowerCase() == current.toLowerCase(),
+            orElse: () => current,
+          );
+
+    final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
+    final labelColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569);
+    final fillColor = isDark ? const Color(0xFF0F172A) : Colors.white;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Brand Name',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: labelColor,
+          ),
+        ),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<String>(
+          value: matchedCurrent.isEmpty ? null : matchedCurrent,
+          isExpanded: true,
+          dropdownColor: isDark ? const Color(0xFF161E2E) : Colors.white,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: textColor,
+          ),
+          decoration: InputDecoration(
+            hintText: 'Select brand...',
+            hintStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 12.5,
+              color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+            ),
+            filled: true,
+            fillColor: fillColor,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5),
+            ),
+          ),
+          items: orderedNames.map((name) {
+            final brand = brandByLower[name.toLowerCase()];
+            final logo = (brand?.logoUrl ?? '').trim();
+            final isSellerBrand = sellerBrandNames
+                .any((sb) => sb.trim().toLowerCase() == name.toLowerCase());
+            return DropdownMenuItem<String>(
+              value: name,
+              child: Row(
+                children: [
+                  if (logo.isNotEmpty)
+                    Container(
+                      width: 20,
+                      height: 20,
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      padding: const EdgeInsets.all(1.5),
+                      child: Image.network(
+                        logo,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.verified_rounded,
+                          size: 13,
+                          color: Color(0xFF059669),
+                        ),
+                      ),
+                    )
+                  else
+                    const Padding(
+                      padding: EdgeInsets.only(right: 8),
+                      child: Icon(
+                        Icons.verified_outlined,
+                        size: 15,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  Expanded(
+                    child: Text(
+                      name,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                  ),
+                  if (isSellerBrand)
+                    Container(
+                      margin: const EdgeInsets.only(left: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF059669).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Seller Brand',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF059669),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          }).toList(),
+          onChanged: (val) {
+            if (val != null) {
+              setState(() => _brandNameController.text = val);
+            }
+          },
         ),
       ],
     );

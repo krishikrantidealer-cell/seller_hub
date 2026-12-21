@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:seller_hub/core/di/injection_container.dart';
+import 'package:seller_hub/core/models/admin_brand.dart';
 import 'package:seller_hub/core/models/product.dart';
 import 'package:seller_hub/core/models/seller.dart';
 import 'package:seller_hub/core/router/route_names.dart';
+import 'package:seller_hub/data/services/brand_admin_api_service.dart';
 import 'package:seller_hub/logic/auth/auth_bloc.dart';
 import 'package:seller_hub/presentation/dashboard/widgets/pagination_footer.dart';
 import 'package:seller_hub/presentation/dashboard/widgets/product_mobile_card.dart';
@@ -21,6 +23,22 @@ import 'package:seller_hub/logic/admin_user/seller_bloc.dart';
 import 'package:seller_hub/logic/admin_user/admin_user_event.dart';
 import 'package:seller_hub/logic/admin_user/admin_user_state.dart';
 
+class _BrandFilterOption {
+  final String key;
+  final String label;
+  final String? logoUrl;
+  final String canonicalKey;
+  final int productCount;
+
+  const _BrandFilterOption({
+    required this.key,
+    required this.label,
+    this.logoUrl,
+    this.canonicalKey = '',
+    required this.productCount,
+  });
+}
+
 class _SellerFilterOption {
   final String key;
   final String label;
@@ -28,6 +46,7 @@ class _SellerFilterOption {
   final String? sellerCode;
   final String? logoUrl;
   final Set<String> aliases;
+  final Set<String> assignedBrandKeys;
   final int productCount;
 
   const _SellerFilterOption({
@@ -37,6 +56,7 @@ class _SellerFilterOption {
     this.sellerCode,
     this.logoUrl,
     this.aliases = const {},
+    this.assignedBrandKeys = const {},
     required this.productCount,
   });
 }
@@ -70,6 +90,8 @@ class ProductCatalogView extends StatefulWidget {
 class _ProductCatalogViewState extends State<ProductCatalogView> {
   final TextEditingController _searchController = TextEditingController();
   late String _selectedSellerFilter;
+  String _selectedBrandFilter = 'All Brands';
+  List<AdminBrand> _brands = BrandAdminApiService.instance.cachedBrands;
   String _searchQuery = '';
   String _selectedCategoryFilter = 'All';
   String _selectedStockFilter = 'All Stock';
@@ -130,12 +152,14 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
   String _memoizedSearchQuery = '';
   String _memoizedCategoryFilter = '';
   String _memoizedSellerFilter = '';
+  String _memoizedBrandFilter = '';
   String _memoizedStockFilter = '';
   String _memoizedAvailabilityFilter = '';
   String _memoizedSortColumn = '';
   bool _memoizedSortAscending = true;
   int _memoizedCategoryCount = 0;
   int _memoizedSellerCount = 0;
+  int _memoizedBrandCount = 0;
   List<Product> _memoizedFilteredProducts = [];
 
   // Pagination State
@@ -143,6 +167,26 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
   int _rowsPerPage = 20;
   final List<int> _rowsPerPageOptions = const [5, 10, 20, 50, 100];
   final ScrollController _categoryFilterScrollController = ScrollController();
+
+  Future<void> _loadBrands({int attempt = 0}) async {
+    try {
+      final list = await BrandAdminApiService.instance.listBrands();
+      if (!mounted) return;
+      if (list.isEmpty && attempt < 2) {
+        Future.delayed(const Duration(milliseconds: 900), () {
+          if (mounted) _loadBrands(attempt: attempt + 1);
+        });
+        return;
+      }
+      setState(() => _brands = list);
+    } catch (_) {
+      if (mounted && attempt < 2) {
+        Future.delayed(const Duration(milliseconds: 900), () {
+          if (mounted) _loadBrands(attempt: attempt + 1);
+        });
+      }
+    }
+  }
 
   List<CategoryItem> _resolveLevel0Categories(CategoryState? catState) {
     if (widget.categories != null && widget.categories!.isNotEmpty) {
@@ -260,6 +304,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
   void initState() {
     super.initState();
     _selectedSellerFilter = widget.initialSellerFilter;
+    _loadBrands();
     _searchController.addListener(() {
       final q = _searchController.text.trim();
       if (_searchQuery != q) {
@@ -393,7 +438,9 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
     if (compact == 'bayer' || compact == 'bayer cropscience ltd' || compact == 'bayer crop science ltd') return 'bayer';
     if (compact == 'syngenta' || compact == 'syngenta india ltd') return 'syngenta';
     if (compact == 'adama' || compact == 'adama india private limited') return 'adama';
-    return compact;
+    return compact
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
   }
 
   bool _matchesSellerOption(
@@ -402,25 +449,29 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
     List<SellerProfile> activeSellers,
   ) {
     if (opt.key == 'All Sellers') return true;
+    bool isSameSeller = false;
     if (opt.sellerId != null && opt.sellerId!.isNotEmpty && p.sellerId == opt.sellerId) {
-      return true;
-    }
-    if (opt.sellerCode != null && opt.sellerCode!.isNotEmpty && p.sellerId == opt.sellerCode) {
-      return true;
-    }
-    final candidates = <String>[
-      p.sellerName,
-      p.vendor,
-      p.brandName,
-      _resolveSellerName(p, activeSellers),
-    ];
-    for (final raw in candidates) {
-      final norm = _canonicalBrandKey(raw);
-      if (norm.isNotEmpty && opt.aliases.contains(norm)) {
-        return true;
+      isSameSeller = true;
+    } else if (opt.sellerCode != null && opt.sellerCode!.isNotEmpty && p.sellerId == opt.sellerCode) {
+      isSameSeller = true;
+    } else {
+      final candidates = <String>[
+        p.sellerName,
+        p.vendor,
+        _resolveSellerName(p, activeSellers),
+      ];
+      for (final raw in candidates) {
+        final norm = _canonicalBrandKey(raw);
+        if (norm.isNotEmpty && opt.aliases.contains(norm)) {
+          isSameSeller = true;
+          break;
+        }
       }
     }
-    return false;
+    if (!isSameSeller) return false;
+    if (opt.assignedBrandKeys.isEmpty) return true;
+    final pBrandKey = _canonicalBrandKey(p.brandName);
+    return pBrandKey.isNotEmpty && opt.assignedBrandKeys.contains(pBrandKey);
   }
 
   List<_SellerFilterOption> _buildSellerOptions(
@@ -452,9 +503,19 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
       if (s.sellerCode.isNotEmpty) seenIds.add(s.sellerCode);
 
       final aliases = <String>{
-        for (final candidate in [name, s.tradeName, s.companyName, s.brandName, s.contactPerson])
+        for (final candidate in [name, s.tradeName, s.companyName, s.contactPerson])
           if (_canonicalBrandKey(candidate).isNotEmpty) _canonicalBrandKey(candidate),
       };
+      final assignedBrands = <String>{
+        for (final bn in s.brandNames)
+          if (_canonicalBrandKey(bn).isNotEmpty) _canonicalBrandKey(bn),
+      };
+      if (assignedBrands.isEmpty && s.brandName.trim().isNotEmpty) {
+        for (final part in s.brandName.split(',')) {
+          final k = _canonicalBrandKey(part);
+          if (k.isNotEmpty) assignedBrands.add(k);
+        }
+      }
       final draftOpt = _SellerFilterOption(
         key: key,
         label: name,
@@ -462,6 +523,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         sellerCode: s.sellerCode,
         logoUrl: s.shopImage,
         aliases: aliases,
+        assignedBrandKeys: assignedBrands,
         productCount: 0,
       );
       final count = catalog.where((p) => _matchesSellerOption(p, draftOpt, activeSellers)).length;
@@ -472,38 +534,9 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         sellerCode: s.sellerCode,
         logoUrl: s.shopImage,
         aliases: aliases,
+        assignedBrandKeys: assignedBrands,
         productCount: count,
       ));
-    }
-
-    // Include any distinct seller assigned on catalog products not yet present
-    for (final p in catalog) {
-      if (p.sellerId.isNotEmpty && !seenIds.contains(p.sellerId)) {
-        final resolved = _resolveSellerName(p, activeSellers);
-        if (resolved != 'Unassigned' && !seenKeys.contains(p.sellerId)) {
-          seenKeys.add(p.sellerId);
-          seenIds.add(p.sellerId);
-          final aliases = <String>{
-            if (_canonicalBrandKey(resolved).isNotEmpty) _canonicalBrandKey(resolved),
-            if (_canonicalBrandKey(p.brandName).isNotEmpty) _canonicalBrandKey(p.brandName),
-          };
-          final draftOpt = _SellerFilterOption(
-            key: p.sellerId,
-            label: resolved,
-            sellerId: p.sellerId,
-            aliases: aliases,
-            productCount: 0,
-          );
-          final count = catalog.where((item) => _matchesSellerOption(item, draftOpt, activeSellers)).length;
-          list.add(_SellerFilterOption(
-            key: p.sellerId,
-            label: resolved,
-            sellerId: p.sellerId,
-            aliases: aliases,
-            productCount: count,
-          ));
-        }
-      }
     }
 
     // User requirement: In the All Sellers dropdown, show seller count not product count
@@ -515,6 +548,69 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
     );
 
     return list;
+  }
+
+  bool _matchesBrandOption(Product p, _BrandFilterOption opt) {
+    if (opt.key == 'All Brands') return true;
+    final pBrand = _canonicalBrandKey(p.brandName);
+    if (pBrand.isEmpty) return false;
+    return pBrand == opt.canonicalKey ||
+        p.brandName.trim().toLowerCase() == opt.label.trim().toLowerCase();
+  }
+
+  List<_BrandFilterOption> _buildBrandOptions(
+    List<AdminBrand> adminBrands,
+    List<Product> catalog,
+  ) {
+    final countsByCanonical = <String, int>{};
+    final rawNameByCanonical = <String, String>{};
+    for (final p in catalog) {
+      final raw = p.brandName.trim();
+      final key = _canonicalBrandKey(raw);
+      if (key.isEmpty) continue;
+      countsByCanonical[key] = (countsByCanonical[key] ?? 0) + 1;
+      rawNameByCanonical.putIfAbsent(key, () => raw);
+    }
+
+    final list = <_BrandFilterOption>[];
+    final seenCanonical = <String>{};
+
+    for (final b in adminBrands) {
+      final name = b.name.trim();
+      if (name.isEmpty) continue;
+      final canonical = _canonicalBrandKey(name);
+      if (canonical.isEmpty || !seenCanonical.add(canonical)) continue;
+      list.add(_BrandFilterOption(
+        key: b.id.isNotEmpty ? b.id : name,
+        label: name,
+        logoUrl: b.logoUrl,
+        canonicalKey: canonical,
+        productCount: countsByCanonical[canonical] ?? b.totalProducts,
+      ));
+    }
+
+    if (adminBrands.isEmpty) {
+      for (final entry in rawNameByCanonical.entries) {
+        if (!seenCanonical.add(entry.key)) continue;
+        list.add(_BrandFilterOption(
+          key: entry.value,
+          label: entry.value,
+          canonicalKey: entry.key,
+          productCount: countsByCanonical[entry.key] ?? 0,
+        ));
+      }
+    }
+
+    list.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+
+    return [
+      _BrandFilterOption(
+        key: 'All Brands',
+        label: 'All Brands',
+        productCount: list.length,
+      ),
+      ...list,
+    ];
   }
 
   void _confirmPermanentDelete(BuildContext context, Product product) {
@@ -1152,20 +1248,31 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
       orElse: () => sellerOptions.first,
     );
 
+    final brandOptions = _buildBrandOptions(_brands, catalog);
+    final activeBrandOption = brandOptions.firstWhere(
+      (opt) =>
+          opt.key == _selectedBrandFilter ||
+          opt.label.toLowerCase() == _selectedBrandFilter.toLowerCase(),
+      orElse: () => brandOptions.first,
+    );
+
     // High Performance Memoized Filter & Sort
     final categoryCount = level0Categories.length;
     final sellerCount = activeSellers.length;
+    final brandCount = _brands.length;
 
     final isCacheValid = identical(catalog, _memoizedCatalogRef) &&
         _searchQuery == _memoizedSearchQuery &&
         _selectedCategoryFilter == _memoizedCategoryFilter &&
         _selectedSellerFilter == _memoizedSellerFilter &&
+        _selectedBrandFilter == _memoizedBrandFilter &&
         _selectedStockFilter == _memoizedStockFilter &&
         _selectedAvailabilityFilter == _memoizedAvailabilityFilter &&
         _sortColumn == _memoizedSortColumn &&
         _sortAscending == _memoizedSortAscending &&
         categoryCount == _memoizedCategoryCount &&
-        sellerCount == _memoizedSellerCount;
+        sellerCount == _memoizedSellerCount &&
+        brandCount == _memoizedBrandCount;
 
     List<Product> filtered;
     if (isCacheValid) {
@@ -1177,6 +1284,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
           : query.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
 
       final isAllSellers = activeSellerOption.key == 'All Sellers';
+      final isAllBrands = activeBrandOption.key == 'All Brands';
 
       filtered = catalog.where((p) {
         // 1. Publication / Availability filter
@@ -1196,6 +1304,11 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
 
         // 3. Seller filter
         if (!isAllSellers && !_matchesSellerOption(p, activeSellerOption, activeSellers)) {
+          return false;
+        }
+
+        // 3b. Brand filter
+        if (!isAllBrands && !_matchesBrandOption(p, activeBrandOption)) {
           return false;
         }
 
@@ -1265,16 +1378,19 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
       _memoizedSearchQuery = _searchQuery;
       _memoizedCategoryFilter = _selectedCategoryFilter;
       _memoizedSellerFilter = _selectedSellerFilter;
+      _memoizedBrandFilter = _selectedBrandFilter;
       _memoizedStockFilter = _selectedStockFilter;
       _memoizedAvailabilityFilter = _selectedAvailabilityFilter;
       _memoizedSortColumn = _sortColumn;
       _memoizedSortAscending = _sortAscending;
       _memoizedCategoryCount = categoryCount;
       _memoizedSellerCount = sellerCount;
+      _memoizedBrandCount = brandCount;
       _memoizedFilteredProducts = filtered;
     }
 
     final hasActiveFilters = activeSellerOption.key != 'All Sellers' ||
+        activeBrandOption.key != 'All Brands' ||
         _selectedCategoryFilter != 'All' ||
         _selectedStockFilter != 'All Stock' ||
         _selectedAvailabilityFilter != 'All Status' ||
@@ -1526,6 +1642,109 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
             ),
             const SizedBox(width: 8),
 
+            // Brand Filter Dropdown
+            Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: borderColor),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: activeBrandOption.key,
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                  dropdownColor: surfaceColor,
+                  borderRadius: BorderRadius.circular(8),
+                  items: brandOptions.map((opt) {
+                    final isAll = opt.key == 'All Brands';
+                    return DropdownMenuItem<String>(
+                      value: opt.key,
+                      child: SelectionContainer.disabled(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!isAll && opt.logoUrl != null && opt.logoUrl!.trim().isNotEmpty)
+                              Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                padding: const EdgeInsets.all(1.5),
+                                child: Image.network(
+                                  opt.logoUrl!.trim(),
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => const Icon(
+                                    Icons.verified_rounded,
+                                    size: 13,
+                                    color: Color(0xFF2563EB),
+                                  ),
+                                ),
+                              )
+                            else
+                              const Icon(
+                                Icons.verified_rounded,
+                                size: 15,
+                                color: Color(0xFF2563EB),
+                              ),
+                            const SizedBox(width: 7),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 160),
+                              child: Text(
+                                opt.label.length > 22 ? '${opt.label.substring(0, 21)}...' : opt.label,
+                                overflow: TextOverflow.clip,
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Text(
+                                '${opt.productCount}',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF2563EB),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() {
+                        _selectedBrandFilter = val;
+                        _currentPage = 1;
+                      });
+                    }
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+
             // Refresh Button
             Tooltip(
               message: 'Refresh Catalog & Images',
@@ -1719,6 +1938,14 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                               color: isDark ? Colors.white : const Color(0xFF0F172A),
                             ),
                           ),
+                        if (activeBrandOption.key != 'All Brands')
+                          TextSpan(
+                            text: 'Brand: ${activeBrandOption.label} • ',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? Colors.white : const Color(0xFF0F172A),
+                            ),
+                          ),
                         if (_selectedCategoryFilter != 'All')
                           TextSpan(
                             text: 'Category: $_selectedCategoryFilter • ',
@@ -1767,6 +1994,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                     _searchController.clear();
                     setState(() {
                       _selectedSellerFilter = 'All Sellers';
+                      _selectedBrandFilter = 'All Brands';
                       _selectedCategoryFilter = 'All';
                       _selectedStockFilter = 'All Stock';
                       _selectedAvailabilityFilter = 'All Status';

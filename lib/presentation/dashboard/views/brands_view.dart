@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/models/admin_brand.dart';
@@ -193,6 +195,428 @@ class _BrandsViewState extends State<BrandsView> {
     }
   }
 
+  Future<void> _openBrandDialog({AdminBrand? existing}) async {
+    final isEdit = existing != null;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    String logoUrl = existing?.logoUrl?.trim() ?? '';
+    Uint8List? pendingBytes;
+    String? pendingFilename;
+    bool isOurBrand = existing?.isOurBrand ?? false;
+    bool adminEnabled = existing?.adminEnabled ?? true;
+    bool isSaving = false;
+    String? dialogError;
+
+    final savedBrand = await showDialog<AdminBrand>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final surface = isDark ? const Color(0xFF161E2E) : Colors.white;
+        final subtle = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+        final border = isDark ? const Color(0xFF1F2937) : const Color(0xFFE2E8F0);
+        final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+        final textSecondary = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Future<void> pickLogo() async {
+              final res = await FilePicker.pickFiles(type: FileType.image);
+              if (res.isEmpty) return;
+              final f = res.first;
+              final bytes = await f.readAsBytes();
+              setDialogState(() {
+                pendingBytes = bytes;
+                pendingFilename = f.name;
+                dialogError = null;
+              });
+            }
+
+            Future<void> save() async {
+              final name = nameCtrl.text.trim();
+              if (name.isEmpty) {
+                setDialogState(() => dialogError = 'Brand name is required');
+                return;
+              }
+              setDialogState(() {
+                isSaving = true;
+                dialogError = null;
+              });
+              try {
+                String finalLogo = logoUrl;
+                if (pendingBytes != null && pendingFilename != null) {
+                  finalLogo = await _api.uploadBrandLogo(
+                    bytes: pendingBytes!,
+                    filename: pendingFilename!,
+                  );
+                }
+                final AdminBrand result = isEdit
+                    ? await _api.updateBrand(
+                        brandId: existing.id,
+                        name: name,
+                        logoUrl: finalLogo,
+                        isOurBrand: isOurBrand,
+                        adminEnabled: adminEnabled,
+                      )
+                    : await _api.createBrand(
+                        name: name,
+                        logoUrl: finalLogo.isEmpty ? null : finalLogo,
+                        isOurBrand: isOurBrand,
+                        adminEnabled: adminEnabled,
+                      );
+                if (ctx.mounted) Navigator.of(ctx).pop(result);
+              } catch (e) {
+                final msg = e is ApiException ? e.message : e.toString();
+                if (ctx.mounted) {
+                  setDialogState(() {
+                    isSaving = false;
+                    dialogError = msg;
+                  });
+                }
+              }
+            }
+
+            return Dialog(
+              backgroundColor: surface,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF2563EB).withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.verified_rounded, color: Color(0xFF2563EB), size: 19),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              isEdit ? 'Edit Brand' : 'Create Brand',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: textPrimary,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                            icon: Icon(Icons.close_rounded, color: textSecondary),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Container(
+                            width: 72,
+                            height: 72,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: border),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: pendingBytes != null
+                                ? Padding(
+                                    padding: const EdgeInsets.all(6),
+                                    child: Image.memory(pendingBytes!, fit: BoxFit.contain),
+                                  )
+                                : (logoUrl.isNotEmpty
+                                    ? Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: Image.network(
+                                          logoUrl,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) =>
+                                              Icon(Icons.broken_image_outlined, color: textSecondary),
+                                        ),
+                                      )
+                                    : Icon(Icons.image_outlined, size: 28, color: textSecondary)),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Brand Logo',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Shown in website Brands & Partner section (separate from seller photo).',
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textSecondary),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed: isSaving ? null : pickLogo,
+                                      icon: const Icon(Icons.upload_rounded, size: 15),
+                                      label: Text(
+                                        (pendingBytes != null || logoUrl.isNotEmpty)
+                                            ? 'Change Logo'
+                                            : 'Upload Logo',
+                                        style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 12, fontWeight: FontWeight.w700),
+                                      ),
+                                    ),
+                                    if (pendingBytes != null || logoUrl.isNotEmpty)
+                                      TextButton(
+                                        onPressed: isSaving
+                                            ? null
+                                            : () => setDialogState(() {
+                                                  pendingBytes = null;
+                                                  pendingFilename = null;
+                                                  logoUrl = '';
+                                                }),
+                                        child: Text(
+                                          'Remove',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: const Color(0xFFDC2626),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Brand Name *',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: nameCtrl,
+                        enabled: !isSaving,
+                        style: GoogleFonts.plusJakartaSans(fontSize: 13.5, color: textPrimary),
+                        decoration: InputDecoration(
+                          hintText: 'e.g. Syngenta, Bayer, EBS BioCrop',
+                          hintStyle: GoogleFonts.plusJakartaSans(fontSize: 12.5, color: textSecondary),
+                          filled: true,
+                          fillColor: subtle,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(color: border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(color: border),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Our Brand (House Brand)',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Highlights with OUR BRAND badge in catalog & website',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textSecondary),
+                        ),
+                        value: isOurBrand,
+                        activeColor: const Color(0xFF059669),
+                        onChanged: isSaving ? null : (v) => setDialogState(() => isOurBrand = v),
+                      ),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Admin Enabled',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Visible on storefront when published products > 0',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textSecondary),
+                        ),
+                        value: adminEnabled,
+                        activeColor: const Color(0xFF059669),
+                        onChanged: isSaving ? null : (v) => setDialogState(() => adminEnabled = v),
+                      ),
+                      if (dialogError != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            dialogError!,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFDC2626),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                            child: Text(
+                              'Cancel',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: textSecondary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: isSaving ? null : save,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF059669),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                            ),
+                            child: isSaving
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : Text(
+                                    isEdit ? 'Save Changes' : 'Create Brand',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    nameCtrl.dispose();
+    if (savedBrand != null && mounted) {
+      await _loadBrands(silent: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isEdit ? 'Brand "${savedBrand.name}" updated' : 'Brand "${savedBrand.name}" created',
+            style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          backgroundColor: const Color(0xFF059669),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmDeleteBrand(AdminBrand brand) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Delete Brand',
+          style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'Delete "${brand.name}"? This removes it from the Brands list and unlinks it from sellers.',
+          style: GoogleFonts.plusJakartaSans(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _updatingBrandIds.add(brand.id));
+    try {
+      await _api.deleteBrand(brand.id);
+      if (!mounted) return;
+      setState(() {
+        _updatingBrandIds.remove(brand.id);
+        _brands = _brands.where((b) => b.id != brand.id).toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Brand "${brand.name}" deleted',
+            style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          backgroundColor: const Color(0xFF059669),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _updatingBrandIds.remove(brand.id));
+      final msg = e is ApiException ? e.message : 'Failed to delete brand: $e';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600)),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   List<AdminBrand> get _filteredBrands {
     final q = _searchQuery.toLowerCase();
     final list = _brands.where((b) {
@@ -355,20 +779,14 @@ class _BrandsViewState extends State<BrandsView> {
                       ],
                     ),
                     ElevatedButton.icon(
-                      onPressed: _isRefreshing ? null : _recalculate,
-                      icon: _isRefreshing
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.sync_rounded, size: 16),
+                      onPressed: () => _openBrandDialog(),
+                      icon: const Icon(Icons.add_rounded, size: 17),
                       label: Text(
-                        _isRefreshing ? 'Syncing...' : 'Sync & Recalculate',
+                        'Add Brand',
                         style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF059669),
+                        backgroundColor: const Color(0xFF2563EB),
                         foregroundColor: Colors.white,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -521,6 +939,7 @@ class _BrandsViewState extends State<BrandsView> {
                           Expanded(flex: 1, child: _colHeader('TOTAL', textSecondary)),
                           Expanded(flex: 2, child: _colHeader('ADMIN CONTROL', textSecondary)),
                           Expanded(flex: 2, child: _colHeader('WEBSITE STATUS', textSecondary)),
+                          SizedBox(width: 88, child: _colHeader('ACTIONS', textSecondary)),
                         ],
                       ),
                     ),
@@ -833,6 +1252,17 @@ class _BrandsViewState extends State<BrandsView> {
                     activeColor: const Color(0xFF059669),
                     onChanged: (v) => _toggleAdminEnabled(brand, v),
                   ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Edit Brand',
+                  icon: Icon(Icons.edit_outlined, size: 18, color: textSecondary),
+                  onPressed: () => _openBrandDialog(existing: brand),
+                ),
+                IconButton(
+                  tooltip: 'Delete Brand',
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                  onPressed: () => _confirmDeleteBrand(brand),
+                ),
               ],
             ),
           ],
@@ -930,6 +1360,24 @@ class _BrandsViewState extends State<BrandsView> {
           Expanded(
             flex: 2,
             child: Align(alignment: Alignment.centerLeft, child: visibilityBadge),
+          ),
+          SizedBox(
+            width: 88,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  tooltip: 'Edit Brand',
+                  icon: Icon(Icons.edit_outlined, size: 18, color: textSecondary),
+                  onPressed: () => _openBrandDialog(existing: brand),
+                ),
+                IconButton(
+                  tooltip: 'Delete Brand',
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                  onPressed: () => _confirmDeleteBrand(brand),
+                ),
+              ],
+            ),
           ),
         ],
       ),

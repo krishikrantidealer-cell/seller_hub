@@ -56,6 +56,8 @@ class AdminUser extends Equatable {
   final String lastName;
   final String? shopName;
   final String? brandName;
+  final List<String> brandIds;
+  final List<String> brandNames;
   final String? sellerCode;
   final String role;
   final UserAddress? address;
@@ -96,6 +98,8 @@ class AdminUser extends Equatable {
     this.lastName = '',
     this.shopName,
     this.brandName,
+    this.brandIds = const [],
+    this.brandNames = const [],
     this.sellerCode,
     required this.role,
     this.address,
@@ -189,6 +193,25 @@ class AdminUser extends Equatable {
       }
     }
 
+    final rawBrandIds = json['brandIds'];
+    final parsedBrandIds = rawBrandIds is List
+        ? rawBrandIds.map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList()
+        : <String>[];
+    final rawBrandNames = json['brandNames'];
+    final parsedBrandNames = rawBrandNames is List
+        ? rawBrandNames.map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList()
+        : <String>[];
+    if (parsedBrandNames.isEmpty &&
+        json['brandName'] != null &&
+        json['brandName'].toString().trim().isNotEmpty) {
+      for (final part in json['brandName'].toString().split(',')) {
+        final trimmed = part.trim();
+        if (trimmed.isNotEmpty && !parsedBrandNames.contains(trimmed)) {
+          parsedBrandNames.add(trimmed);
+        }
+      }
+    }
+
     return AdminUser(
       id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
       phoneNumber: json['phoneNumber']?.toString() ?? json['phone']?.toString() ?? '',
@@ -197,6 +220,8 @@ class AdminUser extends Equatable {
       lastName: json['lastName']?.toString() ?? '',
       shopName: json['shopName']?.toString(),
       brandName: json['brandName']?.toString(),
+      brandIds: parsedBrandIds,
+      brandNames: parsedBrandNames,
       sellerCode: json['sellerCode']?.toString(),
       role: json['role']?.toString() ?? 'ROLE_CUSTOMER',
       address: parsedAddress,
@@ -249,6 +274,8 @@ class AdminUser extends Equatable {
         'lastName': lastName,
         'shopName': shopName,
         if (brandName != null) 'brandName': brandName,
+        if (brandIds.isNotEmpty) 'brandIds': brandIds,
+        if (brandNames.isNotEmpty) 'brandNames': brandNames,
         if (sellerCode != null) 'sellerCode': sellerCode,
         'role': role,
         'address': address?.toJson(),
@@ -328,6 +355,8 @@ class AdminUser extends Equatable {
     String? lastName,
     String? shopName,
     String? brandName,
+    List<String>? brandIds,
+    List<String>? brandNames,
     String? sellerCode,
     String? role,
     UserAddress? address,
@@ -366,6 +395,8 @@ class AdminUser extends Equatable {
       lastName: lastName ?? this.lastName,
       shopName: shopName ?? this.shopName,
       brandName: brandName ?? this.brandName,
+      brandIds: brandIds ?? this.brandIds,
+      brandNames: brandNames ?? this.brandNames,
       sellerCode: sellerCode ?? this.sellerCode,
       role: role ?? this.role,
       address: address ?? this.address,
@@ -407,6 +438,8 @@ class AdminUser extends Equatable {
         lastName,
         shopName,
         brandName,
+        brandIds,
+        brandNames,
         sellerCode,
         role,
         address,

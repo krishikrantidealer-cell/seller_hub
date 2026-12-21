@@ -63,6 +63,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
   final TextEditingController _paymentNotesController = TextEditingController();
   final TextEditingController _customAdvancePctController = TextEditingController(text: '10');
   final TextEditingController _customAdvanceAmtController = TextEditingController();
+  final TextEditingController _discountController = TextEditingController();
 
   String _searchQuery = '';
   String _selectedSeller = 'ALL';
@@ -73,6 +74,8 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
   bool _partialByAmount = false;
   double _advancePercentage = 10.0;
   double _advanceAmountOverride = 0.0;
+  bool _discountByPercent = false; // false = ₹ amount, true = %
+  double _discountInput = 0.0;
   String _paymentChannel = 'UPI';
   bool _markAsPaid = true;
   DateTime _paidDate = DateTime.now();
@@ -152,6 +155,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
     _paymentNotesController.dispose();
     _customAdvancePctController.dispose();
     _customAdvanceAmtController.dispose();
+    _discountController.dispose();
     super.dispose();
   }
 
@@ -183,17 +187,27 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
   }
 
   double get _subtotal => _lines.fold(0.0, (sum, l) => sum + l.lineTotal);
-  double get _totalCodCharges =>
-      _paymentMethod == 'PREPAID' ? 0.0 : _lines.fold(0.0, (sum, l) => sum + l.lineCodCharge);
-  double get _grandTotal => _subtotal + _totalCodCharges;
+  double get _discountAmount {
+    if (_discountInput <= 0 || _subtotal <= 0) return 0.0;
+    if (_discountByPercent) {
+      final pct = _discountInput.clamp(0.0, 99.99);
+      return double.parse((_subtotal * (pct / 100.0)).toStringAsFixed(2));
+    }
+    return _discountInput >= _subtotal
+        ? double.parse((_subtotal - 1.0).clamp(0.0, _subtotal).toStringAsFixed(2))
+        : double.parse(_discountInput.toStringAsFixed(2));
+  }
+  double get _discountedSubtotal => (_subtotal - _discountAmount).clamp(0.0, _subtotal);
+  double get _totalCodCharges => 0.0;
+  double get _grandTotal => _discountedSubtotal + _totalCodCharges;
   double get _advanceDue {
-    if (_paymentMethod == 'PREPAID') return _subtotal;
+    if (_paymentMethod == 'PREPAID') return _discountedSubtotal;
     if (_paymentMethod != 'PARTIAL') return 0.0;
     if (_partialByAmount) return _advanceAmountOverride;
-    return _subtotal * (_advancePercentage / 100.0);
+    return _discountedSubtotal * (_advancePercentage / 100.0);
   }
-  double get _effectiveAdvancePct => _subtotal > 0
-      ? ((_advanceDue / _subtotal) * 100.0).clamp(0.0, 100.0)
+  double get _effectiveAdvancePct => _discountedSubtotal > 0
+      ? ((_advanceDue / _discountedSubtotal) * 100.0).clamp(0.0, 100.0)
       : _advancePercentage;
   double get _codDueOnDelivery => _paymentMethod == 'PREPAID'
       ? 0.0
@@ -221,11 +235,22 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
       setState(() => _errorMessage = 'Enter a valid 6-digit pincode.');
       return;
     }
+    if (_discountInput > 0) {
+      if (_discountByPercent && (_discountInput <= 0 || _discountInput >= 100)) {
+        setState(() => _errorMessage = 'Discount percentage must be between 1% and 99%.');
+        return;
+      }
+      if (!_discountByPercent && _discountInput >= _subtotal) {
+        setState(() => _errorMessage =
+            'Discount amount must be less than items subtotal (₹${_subtotal.toStringAsFixed(0)}).');
+        return;
+      }
+    }
     if (_paymentMethod == 'PARTIAL') {
       if (_partialByAmount) {
-        if (_advanceAmountOverride <= 0 || _advanceAmountOverride >= _subtotal) {
+        if (_advanceAmountOverride <= 0 || _advanceAmountOverride >= _discountedSubtotal) {
           setState(() => _errorMessage =
-              'Advance amount must be greater than ₹0 and less than items subtotal (₹${_subtotal.toStringAsFixed(0)}).');
+              'Advance amount must be greater than ₹0 and less than discounted subtotal (₹${_discountedSubtotal.toStringAsFixed(0)}).');
           return;
         }
       } else if (_advancePercentage <= 0 || _advancePercentage >= 100) {
@@ -250,6 +275,10 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
           'admin-${widget.customer.id}-${DateTime.now().microsecondsSinceEpoch}';
       final payload = {
         'paymentMethod': _paymentMethod,
+        if (_discountInput > 0) ...{
+          'discountType': _discountByPercent ? 'PERCENT' : 'AMOUNT',
+          'discountValue': double.parse(_discountInput.toStringAsFixed(2)),
+        },
         if (_paymentMethod == 'PARTIAL' && _partialByAmount)
           'advanceAmount': double.parse(_advanceAmountOverride.toStringAsFixed(2))
         else if (_paymentMethod == 'PARTIAL')
@@ -1199,6 +1228,18 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                   border,
                 ),
               ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildPaymentOption(
+                  'COD',
+                  'Cash on Delivery',
+                  '100% due on delivery',
+                  Icons.local_shipping_outlined,
+                  isDark,
+                  cardBg,
+                  border,
+                ),
+              ),
             ],
           ),
           if (_paymentMethod == 'PARTIAL') ...[
@@ -1244,7 +1285,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                             _partialByAmount = sel.first;
                             if (_partialByAmount) {
                               _advanceAmountOverride =
-                                  double.parse((_subtotal * (_advancePercentage / 100.0)).toStringAsFixed(0));
+                                  double.parse((_discountedSubtotal * (_advancePercentage / 100.0)).toStringAsFixed(0));
                               _customAdvanceAmtController.text = _advanceAmountOverride.toStringAsFixed(0);
                             } else {
                               _advancePercentage = _effectiveAdvancePct > 0 && _effectiveAdvancePct < 100
@@ -1277,7 +1318,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                               labelText: 'Advance Amount Collected (₹)',
                               labelStyle: GoogleFonts.plusJakartaSans(fontSize: 12),
                               prefixText: '₹ ',
-                              suffixText: _subtotal > 0
+                              suffixText: _discountedSubtotal > 0
                                   ? '${_effectiveAdvancePct.toStringAsFixed(1)}%'
                                   : null,
                               isDense: true,
@@ -1303,7 +1344,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                               for (final pct in const [10.0, 20.0, 30.0, 50.0])
                                 ChoiceChip(
                                   label: Text(
-                                    '${pct.toInt()}% (₹${(_subtotal * (pct / 100.0)).toStringAsFixed(0)})',
+                                    '${pct.toInt()}% (₹${(_discountedSubtotal * (pct / 100.0)).toStringAsFixed(0)})',
                                     style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w700),
                                   ),
                                   selected: _advancePercentage == pct,
@@ -1584,7 +1625,84 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'ADMIN DISCOUNT (OPTIONAL)',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: const Color(0xFF059669),
+                      ),
+                    ),
+                    const Spacer(),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment<bool>(value: false, label: Text('By ₹')),
+                        ButtonSegment<bool>(value: true, label: Text('By %')),
+                      ],
+                      selected: {_discountByPercent},
+                      style: ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        textStyle: WidgetStatePropertyAll(
+                          GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      onSelectionChanged: (sel) {
+                        setState(() {
+                          _discountByPercent = sel.first;
+                          _discountInput = 0.0;
+                          _discountController.clear();
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _discountController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _discountInput = double.tryParse(v) ?? 0.0);
+                  },
+                  style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w700),
+                  decoration: InputDecoration(
+                    labelText: _discountByPercent ? 'Discount Percentage (%)' : 'Discount Amount (₹)',
+                    labelStyle: GoogleFonts.plusJakartaSans(fontSize: 12),
+                    prefixText: _discountByPercent ? null : '₹ ',
+                    suffixText: _discountByPercent
+                        ? (_discountAmount > 0 ? '% (-₹${_discountAmount.toStringAsFixed(2)})' : '%')
+                        : (_subtotal > 0 && _discountAmount > 0
+                            ? '${((_discountAmount / _subtotal) * 100).toStringAsFixed(1)}%'
+                            : null),
+                    isDense: true,
+                    filled: true,
+                    fillColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: border),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -1595,9 +1713,27 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
             child: Column(
               children: [
                 _summaryRow('Items Subtotal', '₹${_subtotal.toStringAsFixed(2)}', isDark),
+                if (_discountAmount > 0) ...[
+                  const SizedBox(height: 6),
+                  _summaryRow(
+                    _discountByPercent
+                        ? 'Admin Discount (${_discountInput.toStringAsFixed(1)}%)'
+                        : 'Admin Discount',
+                    '-₹${_discountAmount.toStringAsFixed(2)}',
+                    isDark,
+                  ),
+                ],
                 if (_totalCodCharges > 0) ...[
                   const SizedBox(height: 6),
                   _summaryRow('COD Fee', '₹${_totalCodCharges.toStringAsFixed(2)}', isDark),
+                ],
+                if (_paymentMethod == 'COD') ...[
+                  const SizedBox(height: 6),
+                  _summaryRow(
+                    'COD Due on Delivery',
+                    '₹${_codDueOnDelivery.toStringAsFixed(2)}',
+                    isDark,
+                  ),
                 ],
                 if (_paymentMethod == 'PARTIAL') ...[
                   const SizedBox(height: 6),

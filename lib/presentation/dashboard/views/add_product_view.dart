@@ -1159,11 +1159,43 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
                     const SizedBox(width: 12),
                     Expanded(
                       flex: 2,
-                      child: _buildFormField(
-                        'Brand Name',
-                        _brandNameController,
-                        'e.g. Bayer, UPL, Biocrop',
-                        isDark,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildFormField(
+                            'Brand Name',
+                            _brandNameController,
+                            'e.g. Bayer, UPL, Biocrop',
+                            isDark,
+                          ),
+                          Builder(
+                            builder: (context) {
+                              final sellerState = context.watch<SellerBloc>().state;
+                              final sel = sellerState.users
+                                  .where((s) => s.id == _selectedSellerId)
+                                  .firstOrNull;
+                              final brands = sel?.brandNames ?? const [];
+                              if (brands.length <= 1) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: brands.map((b) {
+                                    final active = _brandNameController.text.trim().toLowerCase() ==
+                                        b.trim().toLowerCase();
+                                    return ChoiceChip(
+                                      label: Text(b, style: const TextStyle(fontSize: 11)),
+                                      selected: active,
+                                      visualDensity: VisualDensity.compact,
+                                      onSelected: (_) => setState(() => _brandNameController.text = b),
+                                    );
+                                  }).toList(),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1292,7 +1324,10 @@ class _AddProductViewState extends State<AddProductView> with SingleTickerProvid
   }
 
   void _applySellerPricingModel(AdminUser? seller) {
-    final sellerBrand = (seller?.brandName ?? '').trim();
+    final sellerBrands = seller?.brandNames ?? const [];
+    final sellerBrand = sellerBrands.isNotEmpty
+        ? sellerBrands.first
+        : (seller?.brandName ?? '').trim();
     if (sellerBrand.isNotEmpty) {
       _brandNameController.text = sellerBrand;
     }

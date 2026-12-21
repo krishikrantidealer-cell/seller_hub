@@ -64,9 +64,11 @@ class ApiEndpoints {
 
   /// Brands
   static const String adminBrands = '/api/v1/admin/brands';
+  static String adminBrand(String brandId) => '/api/v1/admin/brands/$brandId';
   static String adminBrandVisibility(String brandId) =>
       '/api/v1/admin/brands/$brandId/visibility';
   static const String adminBrandsRecalculate = '/api/v1/admin/brands/recalculate';
+  static const String adminBrandsUploadLogo = '/api/v1/admin/brands/upload-logo';
   static const String adminCategories = '/api/v1/admin/categories';
   static String adminCategoryImage(String categoryId) =>
       '/api/v1/admin/categories/$categoryId/image';

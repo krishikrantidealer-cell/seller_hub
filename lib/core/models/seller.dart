@@ -77,6 +77,8 @@ class SellerProfile extends Equatable {
   final String companyName;
   final String tradeName;
   final String brandName;
+  final List<String> brandIds;
+  final List<String> brandNames;
   final String contactPerson;
   final String email;
   final String phone;
@@ -123,6 +125,8 @@ class SellerProfile extends Equatable {
     required this.companyName,
     required this.tradeName,
     this.brandName = '',
+    this.brandIds = const [],
+    this.brandNames = const [],
     required this.contactPerson,
     required this.email,
     required this.phone,
@@ -210,6 +214,8 @@ class SellerProfile extends Equatable {
       companyName: u.displayName,
       tradeName: u.displayName,
       brandName: u.brandName ?? '',
+      brandIds: u.brandIds,
+      brandNames: u.brandNames,
       contactPerson: u.fullName,
       email: u.email ?? '',
       phone: u.phoneNumber,
@@ -320,6 +326,16 @@ class SellerProfile extends Equatable {
       companyName: computedName,
       tradeName: computedName,
       brandName: json['brandName']?.toString() ?? '',
+      brandIds: (json['brandIds'] as List?)
+              ?.map((e) => e.toString().trim())
+              .where((s) => s.isNotEmpty)
+              .toList() ??
+          const [],
+      brandNames: (json['brandNames'] as List?)
+              ?.map((e) => e.toString().trim())
+              .where((s) => s.isNotEmpty)
+              .toList() ??
+          const [],
       contactPerson: fullName.isNotEmpty ? fullName : (json['contactPerson']?.toString() ?? ''),
       email: json['email']?.toString() ?? '',
       phone: phone,

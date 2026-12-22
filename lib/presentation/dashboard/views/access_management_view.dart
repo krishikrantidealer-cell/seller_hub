@@ -30,6 +30,9 @@ class _AccessManagementViewState extends State<AccessManagementView>
     return (s?.isAdmin ?? false) || (s?.hasPermission('ACCESS_MANAGE') ?? false);
   }
 
+  /// The delete endpoint accepts admins only, not staff with ACCESS_MANAGE.
+  bool get _canDeleteStaff => context.read<AuthBloc>().state.session?.isAdmin ?? false;
+
   AccessManagementState get _accessState => context.read<AccessManagementBloc>().state;
   List<Map<String, dynamic>> get _roles => _accessState.roles;
 
@@ -102,6 +105,7 @@ class _AccessManagementViewState extends State<AccessManagementView>
     String accountRole = 'ROLE_SALES_AGENT';
     final selectedRoleIds = <String>{};
     bool submitting = false;
+    _StaffFormError? formError;
 
     await showDialog<void>(
       context: context,
@@ -129,7 +133,15 @@ class _AccessManagementViewState extends State<AccessManagementView>
                   const SizedBox(height: 12),
                   TextField(
                     controller: emailCtrl,
-                    decoration: const InputDecoration(labelText: 'Work Email *', border: OutlineInputBorder()),
+                    onChanged: (_) {
+                      if (formError != null) setDlg(() => formError = null);
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Work Email *',
+                      errorText: formError?.email,
+                      errorMaxLines: 2,
+                      border: const OutlineInputBorder(),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -137,13 +149,22 @@ class _AccessManagementViewState extends State<AccessManagementView>
                       Expanded(
                         child: TextField(
                           controller: phoneCtrl,
-                          decoration: const InputDecoration(labelText: 'Phone Number', border: OutlineInputBorder()),
+                          onChanged: (_) {
+                            if (formError != null) setDlg(() => formError = null);
+                          },
+                          decoration: InputDecoration(
+                            labelText: 'Phone Number',
+                            errorText: formError?.phone,
+                            errorMaxLines: 2,
+                            border: const OutlineInputBorder(),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           value: accountRole,
+                          isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Portal Login Type', border: OutlineInputBorder()),
                           items: const [
                             DropdownMenuItem(value: 'ROLE_SALES_AGENT', child: Text('Sales / Operations')),
@@ -191,6 +212,7 @@ class _AccessManagementViewState extends State<AccessManagementView>
                       );
                     }).toList(),
                   ),
+                  if (formError?.general != null) _formErrorBanner(formError!.general!),
                 ],
               ),
             ),
@@ -205,10 +227,13 @@ class _AccessManagementViewState extends State<AccessManagementView>
                   ? null
                   : () async {
                       if (nameCtrl.text.trim().isEmpty || emailCtrl.text.trim().isEmpty || pwdCtrl.text.trim().length < 6) {
-                        _toast('Name, email, and 6+ char password are required', isError: true);
+                        setDlg(() => formError = _StaffFormError.from('Name, email, and 6+ char password are required'));
                         return;
                       }
-                      setDlg(() => submitting = true);
+                      setDlg(() {
+                        submitting = true;
+                        formError = null;
+                      });
                       try {
                         final defaultPerms = accountRole == 'ROLE_MARKETING'
                             ? ['MARKETING_VIEW', 'MARKETING_EXPORT', 'ORDERS_VIEW', 'LEADS_VIEW']
@@ -238,13 +263,21 @@ class _AccessManagementViewState extends State<AccessManagementView>
                             _showCredentialsDialog(e, p);
                           },
                           onError: (err) {
-                            if (ctx.mounted) setDlg(() => submitting = false);
-                            _toast('Failed to create staff: $err', isError: true);
+                            if (!ctx.mounted) {
+                              _toast('Failed to create staff: $err', isError: true);
+                              return;
+                            }
+                            setDlg(() {
+                              submitting = false;
+                              formError = _StaffFormError.from(err);
+                            });
                           },
                         ));
                       } catch (e) {
-                        setDlg(() => submitting = false);
-                        _toast('Failed to create staff: $e', isError: true);
+                        setDlg(() {
+                          submitting = false;
+                          formError = _StaffFormError.from(e.toString());
+                        });
                       }
                     },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
@@ -312,6 +345,7 @@ class _AccessManagementViewState extends State<AccessManagementView>
     final pwdCtrl = TextEditingController();
     String accountRole = staff['role'] == 'ROLE_MARKETING' ? 'ROLE_MARKETING' : 'ROLE_SALES_AGENT';
     bool saving = false;
+    _StaffFormError? formError;
 
     await showDialog<void>(
       context: context,
@@ -339,19 +373,29 @@ class _AccessManagementViewState extends State<AccessManagementView>
                 TextField(
                   controller: emailCtrl,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
+                  onChanged: (_) {
+                    if (formError != null) setDlg(() => formError = null);
+                  },
+                  decoration: InputDecoration(
                     labelText: 'Email Address *',
-                    prefixIcon: Icon(Icons.mail_outline_rounded, size: 18),
-                    border: OutlineInputBorder(),
+                    errorText: formError?.email,
+                    errorMaxLines: 2,
+                    prefixIcon: const Icon(Icons.mail_outline_rounded, size: 18),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: phoneCtrl,
-                  decoration: const InputDecoration(
+                  onChanged: (_) {
+                    if (formError != null) setDlg(() => formError = null);
+                  },
+                  decoration: InputDecoration(
                     labelText: 'Phone Number',
-                    prefixIcon: Icon(Icons.phone_outlined, size: 18),
-                    border: OutlineInputBorder(),
+                    errorText: formError?.phone,
+                    errorMaxLines: 2,
+                    prefixIcon: const Icon(Icons.phone_outlined, size: 18),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -378,6 +422,7 @@ class _AccessManagementViewState extends State<AccessManagementView>
                     ),
                   ),
                 ),
+                if (formError?.general != null) _formErrorBanner(formError!.general!),
               ],
             ),
           ),
@@ -390,18 +435,21 @@ class _AccessManagementViewState extends State<AccessManagementView>
                       final trimmedName = nameCtrl.text.trim();
                       final trimmedEmail = emailCtrl.text.trim();
                       if (trimmedName.isEmpty) {
-                        _toast('Full name is required', isError: true);
+                        setDlg(() => formError = _StaffFormError.from('Full name is required'));
                         return;
                       }
                       if (trimmedEmail.isEmpty || !trimmedEmail.contains('@')) {
-                        _toast('A valid email address is required', isError: true);
+                        setDlg(() => formError = _StaffFormError.from('A valid email address is required'));
                         return;
                       }
                       if (pwdCtrl.text.trim().isNotEmpty && pwdCtrl.text.trim().length < 6) {
-                        _toast('New password must be at least 6 characters', isError: true);
+                        setDlg(() => formError = _StaffFormError.from('New password must be at least 6 characters'));
                         return;
                       }
-                      setDlg(() => saving = true);
+                      setDlg(() {
+                        saving = true;
+                        formError = null;
+                      });
                       try {
                         final nameParts = trimmedName.split(RegExp(r'\s+'));
                         final body = <String, dynamic>{
@@ -423,13 +471,21 @@ class _AccessManagementViewState extends State<AccessManagementView>
                             _toast('Staff profile updated');
                           },
                           onError: (err) {
-                            if (ctx.mounted) setDlg(() => saving = false);
-                            _toast('Update failed: $err', isError: true);
+                            if (!ctx.mounted) {
+                              _toast('Update failed: $err', isError: true);
+                              return;
+                            }
+                            setDlg(() {
+                              saving = false;
+                              formError = _StaffFormError.from(err);
+                            });
                           },
                         ));
                       } catch (e) {
-                        setDlg(() => saving = false);
-                        _toast('Update failed: $e', isError: true);
+                        setDlg(() {
+                          saving = false;
+                          formError = _StaffFormError.from(e.toString());
+                        });
                       }
                     },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF059669), foregroundColor: Colors.white),
@@ -442,6 +498,103 @@ class _AccessManagementViewState extends State<AccessManagementView>
       ),
     );
   }
+
+  Future<void> _confirmDeleteStaff(Map<String, dynamic> staff) async {
+    final staffId = staff['id'].toString();
+    final email = (staff['email'] ?? '').toString();
+    final fullName = (staff['fullName'] ?? '').toString().trim();
+    final name = fullName.isNotEmpty ? fullName : (email.isNotEmpty ? email : 'this staff member');
+    bool deleting = false;
+    String? error;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text('Delete $name?', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800)),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (email.isNotEmpty) ...[
+                  Text(email, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                ],
+                const Text(
+                  'They will be signed out and removed from the team. This cannot be undone. '
+                  'To block their login for a while, use Suspend instead.',
+                ),
+                if (error != null) _formErrorBanner(error!),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: deleting ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: deleting
+                  ? null
+                  : () {
+                      setDlg(() {
+                        deleting = true;
+                        error = null;
+                      });
+                      context.read<AccessManagementBloc>().add(DeleteStaffRequested(
+                        staffId: staffId,
+                        onSuccess: () {
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted && _viewingProfileStaffId == staffId) {
+                            setState(() => _viewingProfileStaffId = null);
+                          }
+                          _toast('$name deleted');
+                        },
+                        onError: (err) {
+                          if (!ctx.mounted) {
+                            _toast('Delete failed: $err', isError: true);
+                            return;
+                          }
+                          setDlg(() {
+                            deleting = false;
+                            error = err;
+                          });
+                        },
+                      ));
+                    },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+              child: deleting
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Delete Staff'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _formErrorBanner(String message) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFDC2626).withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFDC2626).withValues(alpha: 0.40)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: GoogleFonts.plusJakartaSans(color: const Color(0xFFDC2626), fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      );
 
   String _randomPassword() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#!';
@@ -537,6 +690,7 @@ class _AccessManagementViewState extends State<AccessManagementView>
                 onError: (err) => _toast('Status update failed: $err', isError: true),
               ));
             },
+            onDelete: _canDeleteStaff ? () => _confirmDeleteStaff(liveStaff) : null,
             onCopy: (label, val) {
               Clipboard.setData(ClipboardData(text: val));
               _toast('$label copied to clipboard');
@@ -1046,6 +1200,19 @@ class _AccessManagementViewState extends State<AccessManagementView>
                                         textStyle: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
                                       ),
                                     ),
+                                    if (_canDeleteStaff)
+                                      OutlinedButton.icon(
+                                        onPressed: () => _confirmDeleteStaff(u),
+                                        icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                                        label: const Text('Delete'),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: const Color(0xFFDC2626),
+                                          side: BorderSide(color: const Color(0xFFDC2626).withValues(alpha: 0.35)),
+                                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                                          textStyle: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
                                   ],
                                 ),
                             ],
@@ -2844,6 +3011,7 @@ class _StaffProfilePage extends StatelessWidget {
   final VoidCallback onEditProfile;
   final VoidCallback onManageAccess;
   final VoidCallback onToggleStatus;
+  final VoidCallback? onDelete;
   final void Function(String label, String value) onCopy;
 
   const _StaffProfilePage({
@@ -2855,6 +3023,7 @@ class _StaffProfilePage extends StatelessWidget {
     required this.onEditProfile,
     required this.onManageAccess,
     required this.onToggleStatus,
+    this.onDelete,
     required this.onCopy,
   });
 
@@ -3347,6 +3516,23 @@ class _StaffProfilePage extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (onDelete != null) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: onDelete,
+                        icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                        label: const Text('Delete Account'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFDC2626),
+                          side: BorderSide(color: const Color(0xFFDC2626).withValues(alpha: 0.4)),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -4549,5 +4735,24 @@ class _RoleEditorPageState extends State<_RoleEditorPage> {
         ],
       ),
     );
+  }
+}
+
+/// Places a server or validation message next to the field it is about, or in
+/// the form's banner when it is about both fields or neither.
+class _StaffFormError {
+  final String? email;
+  final String? phone;
+  final String? general;
+
+  const _StaffFormError({this.email, this.phone, this.general});
+
+  factory _StaffFormError.from(String message) {
+    final text = message.toLowerCase();
+    final aboutEmail = text.contains('email');
+    final aboutPhone = text.contains('phone');
+    if (aboutEmail && !aboutPhone && !text.contains('password')) return _StaffFormError(email: message);
+    if (aboutPhone && !aboutEmail) return _StaffFormError(phone: message);
+    return _StaffFormError(general: message);
   }
 }

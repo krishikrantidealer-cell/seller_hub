@@ -77,6 +77,13 @@ class ToggleStaffStatusRequested extends AccessManagementEvent {
   });
 }
 
+class DeleteStaffRequested extends AccessManagementEvent {
+  final String staffId;
+  final void Function()? onSuccess;
+  final void Function(String error)? onError;
+  const DeleteStaffRequested({required this.staffId, this.onSuccess, this.onError});
+}
+
 class SaveRoleRequested extends AccessManagementEvent {
   final String? roleId;
   final Map<String, dynamic> body;
@@ -215,6 +222,7 @@ class AccessManagementBloc extends Bloc<AccessManagementEvent, AccessManagementS
     on<UpdateStaffProfileRequested>(_onUpdateStaffProfile);
     on<UpdateStaffAccessRequested>(_onUpdateStaffAccess);
     on<ToggleStaffStatusRequested>(_onToggleStaffStatus);
+    on<DeleteStaffRequested>(_onDeleteStaff);
     on<SaveRoleRequested>(_onSaveRole);
     on<DuplicateRoleRequested>(_onDuplicateRole);
     on<DeleteRoleRequested>(_onDeleteRole);
@@ -341,6 +349,19 @@ class AccessManagementBloc extends Bloc<AccessManagementEvent, AccessManagementS
         return u;
       }).toList();
       emit(state.copyWith(allStaff: updatedList));
+      event.onSuccess?.call();
+    } catch (e) {
+      event.onError?.call(e.toString());
+    }
+  }
+
+  Future<void> _onDeleteStaff(DeleteStaffRequested event, Emitter<AccessManagementState> emit) async {
+    try {
+      await api.deleteStaffAccount(event.staffId);
+      emit(state.copyWith(
+        allStaff: state.allStaff.where((u) => u['id'].toString() != event.staffId).toList(),
+      ));
+      add(const LoadAccessManagement(forceRefresh: true));
       event.onSuccess?.call();
     } catch (e) {
       event.onError?.call(e.toString());

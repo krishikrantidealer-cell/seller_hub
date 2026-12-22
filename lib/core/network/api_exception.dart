@@ -11,9 +11,30 @@ class ApiException implements Exception {
     this.details,
   });
 
+  /// Plain text that is safe to show to the user. Screens print exceptions
+  /// directly, so status codes and class names must stay out of it.
   @override
-  String toString() =>
-      'ApiException: $message (Status: $statusCode, Validation: $validationErrors)';
+  String toString() {
+    final fields = validationErrors;
+    if (fields == null || fields.isEmpty) return message;
+    final problems = fields.entries.map((e) {
+      final label = _fieldLabel(e.key);
+      return e.value.toLowerCase().contains(label.toLowerCase())
+          ? e.value
+          : '$label: ${e.value}';
+    }).join('; ');
+    return message.startsWith('Validation failed') ? problems : '$message ($problems)';
+  }
+
+  /// "phoneNumber" -> "Phone number"
+  static String _fieldLabel(String key) {
+    final words = key
+        .split('.')
+        .last
+        .replaceAllMapped(RegExp('[A-Z]'), (m) => ' ${m[0]!.toLowerCase()}')
+        .trim();
+    return words.isEmpty ? key : words[0].toUpperCase() + words.substring(1);
+  }
 }
 
 class NetworkException extends ApiException {

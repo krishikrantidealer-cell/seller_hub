@@ -86,6 +86,10 @@ class AccessManagementApiService {
     return Map<String, dynamic>.from(res['data'] as Map? ?? const {});
   }
 
+  Future<void> deleteStaffAccount(String id) async {
+    await apiClient.delete(ApiEndpoints.adminSalesAgentById(id), requiresAuth: true);
+  }
+
   Future<void> toggleStaffBlocked(String id, bool blocked) async {
     await apiClient.patch(
       ApiEndpoints.adminSalesAgentStatus(id),

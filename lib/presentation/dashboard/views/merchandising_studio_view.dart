@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/models/merchandising.dart';
 import '../../../core/models/product.dart';
 import '../../../core/network/websocket_service.dart';
@@ -327,7 +328,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        if (e.toString().contains('409') || e.toString().toLowerCase().contains('conflict')) {
+        if ((e is ApiException && e.statusCode == 409) || e.toString().toLowerCase().contains('conflict')) {
           _remoteUpdatePending = true;
         } else {
           _items = List.from(_lastConfirmedItems);
@@ -365,7 +366,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        if (e.toString().contains('409') || e.toString().toLowerCase().contains('conflict')) {
+        if ((e is ApiException && e.statusCode == 409) || e.toString().toLowerCase().contains('conflict')) {
           _remoteUpdatePending = true;
         }
       });

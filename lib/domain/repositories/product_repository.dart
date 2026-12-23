@@ -38,6 +38,13 @@ abstract class ProductRepository {
   /// Update an existing product listing via PATCH /api/v1/admin/products/{productId}
   Future<Product> updateProduct(Product product);
 
+  /// Assign a product to a seller, or move it to another one. Only the seller is sent, so newer
+  /// changes to the rest of the product are never overwritten.
+  Future<Product> assignSeller({
+    required String productId,
+    required String sellerId,
+  });
+
   /// Permanently delete a product listing via unified DELETE /api/v1/admin/products/permanent
   Future<void> deleteProductPermanently(String productId);
 

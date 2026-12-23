@@ -7,8 +7,12 @@ import '../../../core/models/merchandising.dart';
 import '../../../core/models/product.dart';
 import '../../../core/network/websocket_service.dart';
 import '../../../data/services/merchandising_api_service.dart';
+import '../../../domain/repositories/product_repository.dart';
+import '../../../logic/admin_user/seller_bloc.dart';
 import '../../../logic/product/product_bloc.dart';
+import '../../../logic/product/product_event.dart';
 import '../widgets/app_product_image.dart';
+import '../widgets/assign_products_to_seller_dialog.dart';
 
 /// Centralized 2-Pane Merchandising Studio for controlling product placement,
 /// independent ordering, pinning, visibility, draft/publish, and rollback across
@@ -918,6 +922,34 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     }
   }
 
+  Future<void> _openAssignToSeller() async {
+    final productBloc = context.read<ProductBloc>();
+    final repository = context.read<ProductRepository>();
+    final state = productBloc.state;
+    final catalog = state.allCatalogProducts.isNotEmpty ? state.allCatalogProducts : state.products;
+    final sellers = context
+        .read<SellerBloc>()
+        .state
+        .users
+        .where((s) => !s.isDeleted && !s.isBlocked)
+        .toList()
+      ..sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
+
+    final assignedCount = await showDialog<int>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AssignProductsToSellerDialog(
+        products: catalog.where((p) => !p.isDeleted && p.id.isNotEmpty).toList(),
+        sellers: sellers,
+        onAssign: (productId, sellerId) => repository.assignSeller(productId: productId, sellerId: sellerId),
+        onAssigned: () => productBloc.add(const FetchAllCatalogProducts()),
+      ),
+    );
+    if (assignedCount != null) {
+      _showToast('Assigned $assignedCount product${assignedCount == 1 ? '' : 's'} to the seller');
+    }
+  }
+
   Future<void> _openHistoryModal() async {
     final key = _selectedKey;
     if (key == null) return;
@@ -1669,6 +1701,18 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                             ],
                           ),
                         ),
+                      OutlinedButton.icon(
+                        onPressed: _openAssignToSeller,
+                        icon: const Icon(Icons.storefront_rounded, size: 15),
+                        label: const Text('Assign to Seller'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: textPrimary,
+                          backgroundColor: surfaceColor,
+                          side: BorderSide(color: borderColor),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
+                      ),
                       OutlinedButton.icon(
                         onPressed: _items.isEmpty ? null : _openPreviewModal,
                         icon: const Icon(Icons.visibility_outlined, size: 15),

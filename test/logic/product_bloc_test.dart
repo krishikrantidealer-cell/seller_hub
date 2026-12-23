@@ -8,6 +8,14 @@ import 'package:seller_hub/logic/product/product_state.dart';
 
 class MockProductRepository implements ProductRepository {
   @override
+  Future<Product> assignSeller({
+    required String productId,
+    required String sellerId,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<Product> updateProductStatus({
     required String productId,
     required String status,

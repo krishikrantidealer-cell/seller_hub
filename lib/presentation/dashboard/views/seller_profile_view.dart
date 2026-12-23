@@ -15,7 +15,6 @@ import '../../../logic/product/product_event.dart';
 import '../../../logic/admin_user/admin_user_event.dart';
 import '../../../logic/admin_user/seller_bloc.dart';
 import '../../../domain/repositories/admin_user_repository.dart';
-import '../widgets/bulk_add_products_dialog.dart';
 import '../widgets/seller_branding_field.dart';
 import '../widgets/variant_live_pricing.dart';
 
@@ -1032,19 +1031,6 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              OutlinedButton.icon(
-                onPressed: () => _openBulkAddProducts(context),
-                icon: const Icon(Icons.playlist_add_rounded, size: 16, color: Color(0xFF7C3AED)),
-                label: Text(
-                  'Bulk Add',
-                  style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: const Color(0xFF7C3AED)),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Color(0xFF7C3AED)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-              ),
               ElevatedButton.icon(
                 onPressed: () => widget.onViewSellerProducts(_currentSeller.tradeName),
                 icon: const Icon(Icons.inventory_2_outlined, size: 16),
@@ -2140,20 +2126,6 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
                   ),
                 ),
                 const Spacer(),
-                OutlinedButton.icon(
-                  onPressed: () => _openBulkAddProducts(context),
-                  icon: const Icon(Icons.playlist_add_rounded, size: 16, color: Color(0xFF7C3AED)),
-                  label: Text(
-                    'Bulk Add / Assign Products',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: const Color(0xFF7C3AED)),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFF7C3AED)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 ElevatedButton.icon(
                   onPressed: () => widget.onViewSellerProducts(_currentSeller.tradeName),
                   icon: const Icon(Icons.open_in_new_rounded, size: 15),
@@ -2190,7 +2162,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Use "Bulk Add / Assign Products" above to assign or import products for this seller.',
+                    'To add products, open Merchandising in the Catalog and use Assign to Seller.',
                     style: GoogleFonts.plusJakartaSans(fontSize: 12, color: const Color(0xFF94A3B8)),
                   ),
                 ],
@@ -2430,113 +2402,6 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  void _openBulkAddProducts(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => BulkAddProductsDialog(
-        seller: _currentSeller,
-        catalogProducts: widget.allProducts,
-        onProductsAdded: (products) {
-          int count = 0;
-          for (final p in products) {
-            final pToAssign = p.copyWith(
-              sellerId: _currentSeller.id,
-              vendor: _currentSeller.tradeName,
-              sellerName: _currentSeller.tradeName,
-            );
-            final isExistingUnassignedProduct = p.id.isNotEmpty && !p.id.startsWith('temp_');
-
-            if (isExistingUnassignedProduct) {
-              context.read<ProductBloc>().add(UpdateProduct(
-                pToAssign,
-                onSuccess: (updated) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Assigned "${updated.title}" to ${_currentSeller.tradeName} (SKU: ${updated.sku}).',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-                        ),
-                        backgroundColor: const Color(0xFF059669),
-                        duration: const Duration(seconds: 2),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    );
-                  }
-                },
-                onError: (err) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Failed to assign product: $err',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-                        ),
-                        backgroundColor: const Color(0xFFEF4444),
-                        duration: const Duration(seconds: 4),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    );
-                  }
-                },
-              ));
-            } else {
-              context.read<ProductBloc>().add(CreateProduct(
-                pToAssign,
-                onSuccess: (created) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Assigned "${created.title}" to ${_currentSeller.tradeName} (SKU: ${created.sku}).',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-                        ),
-                        backgroundColor: const Color(0xFF059669),
-                        duration: const Duration(seconds: 2),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    );
-                  }
-                },
-                onError: (err) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Failed to assign product: $err',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-                        ),
-                        backgroundColor: const Color(0xFFEF4444),
-                        duration: const Duration(seconds: 4),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    );
-                  }
-                },
-              ));
-            }
-            count++;
-          }
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Assigning $count product(s) to ${_currentSeller.tradeName}...',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-              ),
-              backgroundColor: const Color(0xFF059669),
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-          );
-        },
       ),
     );
   }

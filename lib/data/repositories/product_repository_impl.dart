@@ -115,6 +115,16 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
+  Future<Product> assignSeller({
+    required String productId,
+    required String sellerId,
+  }) async {
+    final updated = await remoteDataSource.updateProduct(productId, {'sellerId': sellerId});
+    await localDataSource?.updateCachedProduct(updated);
+    return updated;
+  }
+
+  @override
   Future<void> deleteProductPermanently(String productId) async {
     await remoteDataSource.deleteProductPermanently(productId);
     await localDataSource?.removeCachedProduct(productId);

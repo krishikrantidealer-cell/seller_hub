@@ -185,6 +185,8 @@ class _OrderDetailViewState extends State<OrderDetailView> {
     switch (status.toUpperCase()) {
       case 'PAID':
         return const Color(0xFF059669);
+      case 'PARTIAL':
+        return const Color(0xFF2563EB);
       case 'PENDING':
       case 'COD':
         return const Color(0xFFD97706);
@@ -577,7 +579,21 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                         _buildMetaItem('ORDER DATE', _formatDate(order.orderDate), isDark),
                         _buildMetaItem('PAYMENT METHOD', order.paymentMethod, isDark),
                         _buildMetaItem('PAYMENT STATUS', order.paymentStatus, isDark, highlightColor: payColor),
-                        _buildMetaItem('PAID DATE', order.paymentStatus == 'PAID' ? _formatDate(order.paidDate) : '—', isDark),
+                        if (order.paymentStatus == 'PARTIAL' || order.paymentMethod.toUpperCase().contains('PARTIAL')) ...[
+                          _buildMetaItem(
+                            'ADVANCE PAID',
+                            '₹${order.advanceAmountPaid.toStringAsFixed(2)}',
+                            isDark,
+                            highlightColor: const Color(0xFF2563EB),
+                          ),
+                          _buildMetaItem(
+                            'REMAINING COD',
+                            '₹${order.codDue.toStringAsFixed(2)}',
+                            isDark,
+                            highlightColor: const Color(0xFFD97706),
+                          ),
+                        ],
+                        _buildMetaItem('PAID DATE', (order.paymentStatus == 'PAID' || order.paymentStatus == 'PARTIAL') ? _formatDate(order.paidDate) : '—', isDark),
                         _buildMetaItem('COMPANY / CHANNEL', order.company, isDark),
                         _buildMetaItem('GATEWAY TXN REF', order.referenceBankDetail.utrNumber, isDark, highlightColor: const Color(0xFF059669)),
                       ],
@@ -917,26 +933,33 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Container(
-                      width: 360,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: insetSurface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Column(
-                        children: [
-                          _buildSummaryRow('Subtotal', '₹${order.subtotal.toStringAsFixed(2)}', isDark),
-                          const SizedBox(height: 6),
-                          _buildSummaryRow('GST Tax Total', '+₹${order.gstAmount.toStringAsFixed(2)}', isDark),
-                          const SizedBox(height: 6),
-                          _buildSummaryRow('Freight & Shipping Fee', '+₹${order.shippingFee.toStringAsFixed(2)}', isDark),
-                          const SizedBox(height: 6),
-                          if (order.discountAmount > 0) ...[
-                            _buildSummaryRow('Discount Applied', '-₹${order.discountAmount.toStringAsFixed(2)}', isDark, isDiscount: true),
-                            const SizedBox(height: 6),
-                          ],
+                    Builder(
+                      builder: (context) {
+                        final itemsSellingSubtotal = order.items.isNotEmpty
+                            ? order.items.fold<double>(0.0, (sum, it) => sum + it.totalPrice)
+                            : order.grandTotal;
+                        final extraDiscount = (itemsSellingSubtotal + order.gstAmount + order.shippingFee - order.grandTotal);
+                        final actualOrderDiscount = extraDiscount > 0.01 ? extraDiscount : 0.0;
+                        return Container(
+                          width: 360,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: insetSurface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Column(
+                            children: [
+                              _buildSummaryRow('Subtotal', '₹${itemsSellingSubtotal.toStringAsFixed(2)}', isDark),
+                              const SizedBox(height: 6),
+                              _buildSummaryRow('GST Tax Total', '+₹${order.gstAmount.toStringAsFixed(2)}', isDark),
+                              const SizedBox(height: 6),
+                              _buildSummaryRow('Freight & Shipping Fee', '+₹${order.shippingFee.toStringAsFixed(2)}', isDark),
+                              const SizedBox(height: 6),
+                              if (actualOrderDiscount > 0) ...[
+                                _buildSummaryRow('Discount Applied', '-₹${actualOrderDiscount.toStringAsFixed(2)}', isDark, isDiscount: true),
+                                const SizedBox(height: 6),
+                              ],
                           Divider(color: borderColor),
                           const SizedBox(height: 6),
                           Row(
@@ -963,9 +986,32 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                               ),
                             ],
                           ),
+                          if (order.paymentStatus == 'PARTIAL' && order.codDue > 0) ...[
+                            const SizedBox(height: 8),
+                            _buildSummaryRow(
+                              'Advance Paid (Online)',
+                              '₹${order.advanceAmountPaid.toStringAsFixed(2)}',
+                              isDark,
+                            ),
+                            const SizedBox(height: 4),
+                            _buildSummaryRow(
+                              'Remaining COD (On Delivery)',
+                              '₹${order.codDue.toStringAsFixed(2)}',
+                              isDark,
+                            ),
+                          ] else if (order.paymentStatus == 'COD' && order.codDue > 0) ...[
+                            const SizedBox(height: 8),
+                            _buildSummaryRow(
+                              'COD Due on Delivery',
+                              '₹${order.codDue.toStringAsFixed(2)}',
+                              isDark,
+                            ),
+                          ],
                         ],
                       ),
-                    ),
+                    );
+                  },
+                ),
                   ],
                 ),
               ),

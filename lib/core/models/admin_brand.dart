@@ -5,6 +5,9 @@ class AdminBrand {
   final String? logoUrl;
   final String? sellerId;
   final String? sellerCode;
+
+  /// Sellers who have a product of this brand, the one with the most first.
+  final List<String> sellerIds;
   final bool isOurBrand;
   final bool adminEnabled;
   final bool effectiveVisible;
@@ -22,6 +25,7 @@ class AdminBrand {
     this.logoUrl,
     this.sellerId,
     this.sellerCode,
+    this.sellerIds = const [],
     this.isOurBrand = false,
     this.adminEnabled = true,
     this.effectiveVisible = false,
@@ -48,6 +52,7 @@ class AdminBrand {
       logoUrl: json['logoUrl']?.toString(),
       sellerId: json['sellerId']?.toString(),
       sellerCode: json['sellerCode']?.toString(),
+      sellerIds: (json['sellerIds'] as List?)?.map((e) => e.toString()).toList() ?? const [],
       isOurBrand: json['isOurBrand'] == true,
       adminEnabled: json['adminEnabled'] != false,
       effectiveVisible: json['effectiveVisible'] == true,
@@ -75,6 +80,7 @@ class AdminBrand {
       logoUrl: logoUrl,
       sellerId: sellerId,
       sellerCode: sellerCode,
+      sellerIds: sellerIds,
       isOurBrand: isOurBrand,
       adminEnabled: adminEnabled ?? this.adminEnabled,
       effectiveVisible: effectiveVisible ?? this.effectiveVisible,

@@ -58,6 +58,7 @@ class AdminUser extends Equatable {
   final String? brandName;
   final List<String> brandIds;
   final List<String> brandNames;
+  final bool nonBranded;
   final String? sellerCode;
   final String role;
   final UserAddress? address;
@@ -100,6 +101,7 @@ class AdminUser extends Equatable {
     this.brandName,
     this.brandIds = const [],
     this.brandNames = const [],
+    this.nonBranded = false,
     this.sellerCode,
     required this.role,
     this.address,
@@ -222,6 +224,7 @@ class AdminUser extends Equatable {
       brandName: json['brandName']?.toString(),
       brandIds: parsedBrandIds,
       brandNames: parsedBrandNames,
+      nonBranded: json['nonBranded'] == true,
       sellerCode: json['sellerCode']?.toString(),
       role: json['role']?.toString() ?? 'ROLE_CUSTOMER',
       address: parsedAddress,
@@ -276,6 +279,7 @@ class AdminUser extends Equatable {
         if (brandName != null) 'brandName': brandName,
         if (brandIds.isNotEmpty) 'brandIds': brandIds,
         if (brandNames.isNotEmpty) 'brandNames': brandNames,
+        if (nonBranded) 'nonBranded': true,
         if (sellerCode != null) 'sellerCode': sellerCode,
         'role': role,
         'address': address?.toJson(),
@@ -357,6 +361,7 @@ class AdminUser extends Equatable {
     String? brandName,
     List<String>? brandIds,
     List<String>? brandNames,
+    bool? nonBranded,
     String? sellerCode,
     String? role,
     UserAddress? address,
@@ -397,6 +402,7 @@ class AdminUser extends Equatable {
       brandName: brandName ?? this.brandName,
       brandIds: brandIds ?? this.brandIds,
       brandNames: brandNames ?? this.brandNames,
+      nonBranded: nonBranded ?? this.nonBranded,
       sellerCode: sellerCode ?? this.sellerCode,
       role: role ?? this.role,
       address: address ?? this.address,
@@ -440,6 +446,7 @@ class AdminUser extends Equatable {
         brandName,
         brandIds,
         brandNames,
+        nonBranded,
         sellerCode,
         role,
         address,

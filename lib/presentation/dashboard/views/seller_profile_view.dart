@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../../core/models/admin_brand.dart';
 import '../../../core/models/admin_user.dart';
 import '../../../core/models/seller.dart';
 import '../../../core/models/product.dart';
@@ -11,14 +10,13 @@ import '../../../core/utils/seller_product_matcher.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/utils/india_location_helper.dart';
-import '../../../data/services/brand_admin_api_service.dart';
 import '../../../logic/product/product_bloc.dart';
 import '../../../logic/product/product_event.dart';
 import '../../../logic/admin_user/admin_user_event.dart';
 import '../../../logic/admin_user/seller_bloc.dart';
 import '../../../domain/repositories/admin_user_repository.dart';
 import '../widgets/bulk_add_products_dialog.dart';
-import '../widgets/multi_brand_selector_field.dart';
+import '../widgets/seller_branding_field.dart';
 import '../widgets/variant_live_pricing.dart';
 
 class SellerProfileView extends StatefulWidget {
@@ -76,10 +74,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
   // Edit Controllers
   late TextEditingController _companyNameController;
   late TextEditingController _tradeNameController;
-  List<AdminBrand> _availableBrands = const [];
-  bool _isLoadingBrands = true;
-  List<String> _selectedBrandIds = [];
-  List<String> _selectedBrandNames = [];
+  bool _nonBranded = false;
   late TextEditingController _firstNameController;
   late TextEditingController _lastNameController;
   late TextEditingController _contactPersonController;
@@ -113,37 +108,11 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
     _isEditing = _isCreating;
     _tabController = TabController(length: 2, vsync: this);
     _initControllers();
-    _loadBrands();
     IndiaLocationHelper.fetchStates().then((_) {
       if (mounted) setState(() {});
     });
     if (!_isCreating && _currentSeller.id.isNotEmpty) {
       _loadSellerDashboardStats();
-    }
-  }
-
-  Future<void> _loadBrands() async {
-    try {
-      final list = await BrandAdminApiService.instance.listBrands();
-      if (!mounted) return;
-      setState(() {
-        _availableBrands = list;
-        _isLoadingBrands = false;
-        if (_selectedBrandIds.isEmpty && _selectedBrandNames.isNotEmpty) {
-          final matchedIds = <String>[];
-          for (final name in _selectedBrandNames) {
-            final lower = name.trim().toLowerCase();
-            final m = list.where((b) => b.name.trim().toLowerCase() == lower).firstOrNull;
-            if (m != null && !matchedIds.contains(m.id)) {
-              matchedIds.add(m.id);
-            }
-          }
-          _selectedBrandIds = matchedIds;
-        }
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isLoadingBrands = false);
     }
   }
 
@@ -166,18 +135,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
     final initLast = contactParts.length > 1 ? contactParts.sublist(1).join(' ') : '';
     _companyNameController = TextEditingController(text: _currentSeller.companyName);
     _tradeNameController = TextEditingController(text: _currentSeller.tradeName);
-    _selectedBrandIds = List<String>.from(_currentSeller.brandIds);
-    if (_currentSeller.brandNames.isNotEmpty) {
-      _selectedBrandNames = List<String>.from(_currentSeller.brandNames);
-    } else if (_currentSeller.brandName.trim().isNotEmpty) {
-      _selectedBrandNames = _currentSeller.brandName
-          .split(',')
-          .map((s) => s.trim())
-          .where((s) => s.isNotEmpty)
-          .toList();
-    } else {
-      _selectedBrandNames = [];
-    }
+    _nonBranded = _currentSeller.nonBranded;
     _firstNameController = TextEditingController(text: initFirst);
     _lastNameController = TextEditingController(text: initLast);
     _contactPersonController = TextEditingController(text: _currentSeller.contactPerson);
@@ -291,10 +249,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
 
       final payload = <String, dynamic>{
         'shopName': tradeName,
-        if (_selectedBrandIds.isNotEmpty) 'brandIds': _selectedBrandIds,
-        if (_selectedBrandNames.isNotEmpty) 'brandNames': _selectedBrandNames,
-        if (_selectedBrandNames.isNotEmpty)
-          'brandName': _selectedBrandNames.join(', '),
+        'nonBranded': _nonBranded,
         'firstName': firstName,
         'lastName': lastName,
         'phoneNumber': finalPhone,
@@ -540,9 +495,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
 
     final updatePayload = <String, dynamic>{
       if (tradeName.isNotEmpty) 'shopName': tradeName,
-      'brandIds': _selectedBrandIds,
-      'brandNames': _selectedBrandNames,
-      'brandName': _selectedBrandNames.join(', '),
+      'nonBranded': _nonBranded,
       if (firstName.isNotEmpty) 'firstName': firstName,
       if (lastName.isNotEmpty) 'lastName': lastName,
       if (finalEditPhone.length == 10) 'phoneNumber': finalEditPhone,
@@ -870,7 +823,6 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
                     setState(() {
                       _isEditing = false;
                       _initControllers();
-    _loadBrands();
                     });
                   },
                   style: OutlinedButton.styleFrom(
@@ -1160,7 +1112,6 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
                     setState(() {
                       _isEditing = false;
                       _initControllers();
-    _loadBrands();
                     });
                   },
                   style: OutlinedButton.styleFrom(
@@ -1481,6 +1432,8 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
                         isDark,
                         borderColor,
                       ),
+                      if (_currentSeller.nonBranded)
+                        _buildSimpleBadge(Icons.label_off_outlined, 'Non-branded', isDark, borderColor),
                       if (_currentSeller.phone.isNotEmpty)
                         _buildCopyableBadge('Mobile', _currentSeller.phone, isDark, borderColor),
                       if (_currentSeller.gstin.isNotEmpty)
@@ -3253,18 +3206,11 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
             borderColor: borderColor,
           ),
           const SizedBox(height: 14),
-          MultiBrandSelectorField(
-            availableBrands: _availableBrands,
-            isLoadingBrands: _isLoadingBrands,
-            selectedBrandIds: _selectedBrandIds,
-            selectedBrandNames: _selectedBrandNames,
+          SellerBrandingField(
+            nonBranded: _nonBranded,
+            brandNames: SellerProductMatcher.brandsOf(_currentSeller, widget.allProducts),
             enabled: _isEditing,
-            onChanged: (val) {
-              setState(() {
-                _selectedBrandIds = val.ids;
-                _selectedBrandNames = val.names;
-              });
-            },
+            onNonBrandedChanged: (v) => setState(() => _nonBranded = v),
           ),
           const SizedBox(height: 14),
           _buildCreateInput(

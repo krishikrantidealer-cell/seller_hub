@@ -675,13 +675,11 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     _onVariantFieldChanged();
   }
 
-  void _applySellerPricingModel(AdminUser? seller, {bool autoFillBrand = false}) {
-    final sellerBrands = seller?.brandNames ?? const [];
-    final sellerBrand = sellerBrands.isNotEmpty
-        ? sellerBrands.first
-        : (seller?.brandName ?? '').trim();
-    if (sellerBrand.isNotEmpty && (autoFillBrand || _brandNameController.text.trim().isEmpty)) {
-      _brandNameController.text = sellerBrand;
+  void _applySellerPricingModel(AdminUser? seller) {
+    // A seller can carry several brands, so only an only brand is filled in, and never over another.
+    final sellerBrands = seller?.brandNames ?? const <String>[];
+    if (sellerBrands.length == 1 && _brandNameController.text.trim().isEmpty) {
+      _brandNameController.text = sellerBrands.first;
     }
     final isDealer = seller != null && seller.pricingModel == 'DEALER_COMMISSION';
     final isAssigningToDealer =
@@ -1213,7 +1211,9 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     );
     final updatedProduct = _currentProduct.copyWith(
       title: title,
-      brandName: _brandNameController.text.trim(),
+      brandName: _isNonBrandedSeller(context.read<SellerBloc>().state.users)
+          ? ''
+          : _brandNameController.text.trim(),
       technicalName: _techNameController.text.trim(),
       productCode: _productCodeController.text.trim(),
       hsnCode: _hsnCodeController.text.trim(),
@@ -1706,7 +1706,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                 ),
                 const SizedBox(height: 12),
                 ProductMetafieldsCard(
-                  key: ValueKey(_seoEditor),
+                  key: ValueKey(('metafields', _seoEditor)),
                   editor: _seoEditor!,
                   isEditing: _isEditing,
                   isDark: isDark,
@@ -1797,11 +1797,13 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                     readOnly: !_isEditing,
                   ),
                   const SizedBox(height: 12),
-                  _buildBrandDropdownField(
-                    isDark: isDark,
-                    borderColor: borderColor,
-                  ),
-                  const SizedBox(height: 12),
+                  if (!_isNonBrandedSeller(context.watch<SellerBloc>().state.users)) ...[
+                    _buildBrandDropdownField(
+                      isDark: isDark,
+                      borderColor: borderColor,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1975,7 +1977,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                           items: sellers,
                           selectedItem: currentSelected,
                           labelBuilder: (s) => s.displayName,
-                          subtitleBuilder: (s) => '${s.phoneNumber.isNotEmpty ? '${s.phoneNumber} • ' : ''}ID: ${s.id}',
+                          subtitleBuilder: (s) => '${s.nonBranded ? 'Non-branded • ' : ''}${s.phoneNumber.isNotEmpty ? '${s.phoneNumber} • ' : ''}ID: ${s.id}',
                           isDark: isDark,
                         );
                         if (picked != null) {
@@ -1983,7 +1985,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                             _selectedSellerId = picked.id;
                             _selectedSellerName = picked.displayName;
                             _vendorController.text = picked.displayName;
-                            _applySellerPricingModel(picked, autoFillBrand: true);
+                            _applySellerPricingModel(picked);
                           });
                         }
                       },
@@ -4664,6 +4666,9 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       }
     }
   }
+
+  bool _isNonBrandedSeller(List<AdminUser> sellers) =>
+      sellers.any((s) => s.id == _selectedSellerId && s.nonBranded);
 
   Widget _buildBrandDropdownField({
     required bool isDark,

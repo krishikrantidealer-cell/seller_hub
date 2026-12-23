@@ -46,7 +46,7 @@ class _SellerFilterOption {
   final String? sellerCode;
   final String? logoUrl;
   final Set<String> aliases;
-  final Set<String> assignedBrandKeys;
+  final bool nonBranded;
   final int productCount;
 
   const _SellerFilterOption({
@@ -56,7 +56,7 @@ class _SellerFilterOption {
     this.sellerCode,
     this.logoUrl,
     this.aliases = const {},
-    this.assignedBrandKeys = const {},
+    this.nonBranded = false,
     required this.productCount,
   });
 }
@@ -468,10 +468,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         }
       }
     }
-    if (!isSameSeller) return false;
-    if (opt.assignedBrandKeys.isEmpty) return true;
-    final pBrandKey = _canonicalBrandKey(p.brandName);
-    return pBrandKey.isNotEmpty && opt.assignedBrandKeys.contains(pBrandKey);
+    return isSameSeller;
   }
 
   List<_SellerFilterOption> _buildSellerOptions(
@@ -506,16 +503,6 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         for (final candidate in [name, s.tradeName, s.companyName, s.contactPerson])
           if (_canonicalBrandKey(candidate).isNotEmpty) _canonicalBrandKey(candidate),
       };
-      final assignedBrands = <String>{
-        for (final bn in s.brandNames)
-          if (_canonicalBrandKey(bn).isNotEmpty) _canonicalBrandKey(bn),
-      };
-      if (assignedBrands.isEmpty && s.brandName.trim().isNotEmpty) {
-        for (final part in s.brandName.split(',')) {
-          final k = _canonicalBrandKey(part);
-          if (k.isNotEmpty) assignedBrands.add(k);
-        }
-      }
       final draftOpt = _SellerFilterOption(
         key: key,
         label: name,
@@ -523,7 +510,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         sellerCode: s.sellerCode,
         logoUrl: s.shopImage,
         aliases: aliases,
-        assignedBrandKeys: assignedBrands,
+        nonBranded: s.nonBranded,
         productCount: 0,
       );
       final count = catalog.where((p) => _matchesSellerOption(p, draftOpt, activeSellers)).length;
@@ -534,7 +521,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         sellerCode: s.sellerCode,
         logoUrl: s.shopImage,
         aliases: aliases,
-        assignedBrandKeys: assignedBrands,
+        nonBranded: s.nonBranded,
         productCount: count,
       ));
     }
@@ -1249,10 +1236,13 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
     );
 
     final brandOptions = _buildBrandOptions(_brands, catalog);
+    // Products of a non-branded seller have no brand, so the brand filter is hidden and off.
+    final showBrandFilter = !activeSellerOption.nonBranded;
     final activeBrandOption = brandOptions.firstWhere(
       (opt) =>
-          opt.key == _selectedBrandFilter ||
-          opt.label.toLowerCase() == _selectedBrandFilter.toLowerCase(),
+          showBrandFilter &&
+          (opt.key == _selectedBrandFilter ||
+              opt.label.toLowerCase() == _selectedBrandFilter.toLowerCase()),
       orElse: () => brandOptions.first,
     );
 
@@ -1590,6 +1580,17 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                                 softWrap: false,
                               ),
                             ),
+                          if (opt.nonBranded) ...[
+                            const SizedBox(width: 6),
+                            const Text(
+                              'Non-branded',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: Color(0xFFD97706),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                           if (opt.sellerId != null && opt.sellerId!.isNotEmpty && !isAll) ...[
                             const SizedBox(width: 6),
                             Tooltip(
@@ -1633,6 +1634,9 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
                     if (val != null) {
                       setState(() {
                         _selectedSellerFilter = val;
+                        if (sellerOptions.any((o) => o.key == val && o.nonBranded)) {
+                          _selectedBrandFilter = 'All Brands';
+                        }
                         _currentPage = 1;
                       });
                     }
@@ -1643,7 +1647,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
             const SizedBox(width: 8),
 
             // Brand Filter Dropdown
-            Container(
+            if (showBrandFilter) Container(
               height: 36,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(

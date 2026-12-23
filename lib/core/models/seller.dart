@@ -79,6 +79,7 @@ class SellerProfile extends Equatable {
   final String brandName;
   final List<String> brandIds;
   final List<String> brandNames;
+  final bool nonBranded;
   final String contactPerson;
   final String email;
   final String phone;
@@ -127,6 +128,7 @@ class SellerProfile extends Equatable {
     this.brandName = '',
     this.brandIds = const [],
     this.brandNames = const [],
+    this.nonBranded = false,
     required this.contactPerson,
     required this.email,
     required this.phone,
@@ -216,6 +218,7 @@ class SellerProfile extends Equatable {
       brandName: u.brandName ?? '',
       brandIds: u.brandIds,
       brandNames: u.brandNames,
+      nonBranded: u.nonBranded,
       contactPerson: u.fullName,
       email: u.email ?? '',
       phone: u.phoneNumber,
@@ -336,6 +339,7 @@ class SellerProfile extends Equatable {
               .where((s) => s.isNotEmpty)
               .toList() ??
           const [],
+      nonBranded: json['nonBranded'] == true,
       contactPerson: fullName.isNotEmpty ? fullName : (json['contactPerson']?.toString() ?? ''),
       email: json['email']?.toString() ?? '',
       phone: phone,
@@ -470,6 +474,11 @@ class SellerProfile extends Equatable {
       sellerCode: sellerCode ?? this.sellerCode,
       companyName: companyName ?? this.companyName,
       tradeName: tradeName ?? this.tradeName,
+      brandName: brandName,
+      brandIds: brandIds,
+      brandNames: brandNames,
+      nonBranded: nonBranded,
+      shopImage: shopImage,
       contactPerson: contactPerson ?? this.contactPerson,
       email: email ?? this.email,
       phone: phone ?? this.phone,
@@ -530,6 +539,8 @@ class SellerProfile extends Equatable {
     orderNumberSequence,
     isProfileComplete,
     warehouseAddresses,
+    brandNames,
+    nonBranded,
   ];
 
   /// Standard authentic sample sellers representing the enterprise multi-tenant ecosystem

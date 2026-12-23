@@ -67,7 +67,8 @@ class _SellersViewState extends State<SellersView> {
           s.id.toLowerCase().contains(q) ||
           s.gstin.toLowerCase().contains(q) ||
           s.contactPerson.toLowerCase().contains(q) ||
-          s.city.toLowerCase().contains(q);
+          s.city.toLowerCase().contains(q) ||
+          _brandingLabel(s).toLowerCase().contains(q);
     }).toList();
 
     return Column(
@@ -334,6 +335,12 @@ class _SellersViewState extends State<SellersView> {
     );
   }
 
+  String _brandingLabel(SellerProfile s) {
+    if (s.nonBranded) return 'Non-branded';
+    final brands = SellerProductMatcher.brandsOf(s, widget.products);
+    return brands.isEmpty ? 'No brands yet' : brands.join(', ');
+  }
+
   // --- DESKTOP TABLE ROW ---
   Widget _buildTableRow(
     BuildContext context,
@@ -455,7 +462,7 @@ class _SellersViewState extends State<SellersView> {
                               ),
                               Flexible(
                                 child: Text(
-                                  s.companyName,
+                                  _brandingLabel(s),
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w600,
@@ -851,7 +858,7 @@ class _SellersViewState extends State<SellersView> {
             ),
             const SizedBox(height: 2),
             Text(
-              '${s.sellerNumber}${s.gstin.isNotEmpty ? ' • GST: ${s.gstin}' : ''}',
+              '${s.sellerNumber} • ${_brandingLabel(s)}${s.gstin.isNotEmpty ? ' • GST: ${s.gstin}' : ''}',
               style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
               overflow: TextOverflow.ellipsis,
             ),

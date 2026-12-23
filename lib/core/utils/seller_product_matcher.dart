@@ -16,19 +16,16 @@ class SellerProductMatcher {
         .replaceAll(RegExp(r'^-+|-+$'), '');
   }
 
-  static Set<String> assignedBrandKeys(SellerProfile seller) {
-    final keys = <String>{};
-    for (final bn in seller.brandNames) {
-      final k = canonicalKey(bn);
-      if (k.isNotEmpty) keys.add(k);
+  /// Brands of the products assigned to [seller], one name per brand, in alphabetical order.
+  static List<String> brandsOf(SellerProfile seller, Iterable<Product> products) {
+    if (seller.nonBranded) return const [];
+    final byKey = <String, String>{};
+    for (final p in products) {
+      final key = canonicalKey(p.brandName);
+      if (key.isNotEmpty && matches(seller, p)) byKey.putIfAbsent(key, () => p.brandName.trim());
     }
-    if (keys.isEmpty && seller.brandName.trim().isNotEmpty) {
-      for (final part in seller.brandName.split(',')) {
-        final k = canonicalKey(part);
-        if (k.isNotEmpty) keys.add(k);
-      }
-    }
-    return keys;
+    return byKey.values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
   static bool matches(SellerProfile seller, Product p) {
@@ -53,12 +50,6 @@ class SellerProductMatcher {
       }
     }
 
-    if (!isSameSeller) return false;
-
-    final brandKeys = assignedBrandKeys(seller);
-    if (brandKeys.isEmpty) return true;
-
-    final productBrandKey = canonicalKey(p.brandName);
-    return productBrandKey.isNotEmpty && brandKeys.contains(productBrandKey);
+    return isSameSeller;
   }
 }

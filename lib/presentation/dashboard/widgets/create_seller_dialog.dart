@@ -3,15 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../../core/models/admin_brand.dart';
 import '../../../core/models/admin_user.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/india_location_helper.dart';
-import '../../../data/services/brand_admin_api_service.dart';
 import '../../../domain/repositories/admin_user_repository.dart';
 import '../../../logic/admin_user/admin_user_event.dart';
 import '../../../logic/admin_user/seller_bloc.dart';
-import 'multi_brand_selector_field.dart';
+import 'seller_branding_field.dart';
 import 'variant_live_pricing.dart';
 
 class CreateSellerDialog extends StatefulWidget {
@@ -30,10 +28,7 @@ class _CreateSellerDialogState extends State<CreateSellerDialog> {
   final _formKey = GlobalKey<FormState>();
 
   final _shopNameController = TextEditingController();
-  List<AdminBrand> _availableBrands = const [];
-  bool _isLoadingBrands = true;
-  List<String> _selectedBrandIds = [];
-  List<String> _selectedBrandNames = [];
+  bool _nonBranded = false;
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -97,26 +92,6 @@ class _CreateSellerDialogState extends State<CreateSellerDialog> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    _loadBrands();
-  }
-
-  Future<void> _loadBrands() async {
-    try {
-      final list = await BrandAdminApiService.instance.listBrands();
-      if (!mounted) return;
-      setState(() {
-        _availableBrands = list;
-        _isLoadingBrands = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isLoadingBrands = false);
-    }
-  }
-
-  @override
   void dispose() {
     _shopNameController.dispose();
     _firstNameController.dispose();
@@ -145,10 +120,7 @@ class _CreateSellerDialogState extends State<CreateSellerDialog> {
 
     final payload = <String, dynamic>{
       'shopName': _shopNameController.text.trim(),
-      if (_selectedBrandIds.isNotEmpty) 'brandIds': _selectedBrandIds,
-      if (_selectedBrandNames.isNotEmpty) 'brandNames': _selectedBrandNames,
-      if (_selectedBrandNames.isNotEmpty)
-        'brandName': _selectedBrandNames.join(', '),
+      'nonBranded': _nonBranded,
       'firstName': _firstNameController.text.trim(),
       'lastName': _lastNameController.text.trim(),
       'phoneNumber': _phoneController.text.trim(),
@@ -468,18 +440,9 @@ class _CreateSellerDialogState extends State<CreateSellerDialog> {
                         ),
                         const SizedBox(height: 14),
 
-                        // Brands (Multi-Select)
-                        MultiBrandSelectorField(
-                          availableBrands: _availableBrands,
-                          isLoadingBrands: _isLoadingBrands,
-                          selectedBrandIds: _selectedBrandIds,
-                          selectedBrandNames: _selectedBrandNames,
-                          onChanged: (val) {
-                            setState(() {
-                              _selectedBrandIds = val.ids;
-                              _selectedBrandNames = val.names;
-                            });
-                          },
+                        SellerBrandingField(
+                          nonBranded: _nonBranded,
+                          onNonBrandedChanged: (v) => setState(() => _nonBranded = v),
                         ),
                         const SizedBox(height: 14),
 

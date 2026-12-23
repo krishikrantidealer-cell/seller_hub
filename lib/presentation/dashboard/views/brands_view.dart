@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/models/admin_brand.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/websocket_service.dart';
 import '../../../data/services/brand_admin_api_service.dart';
+import '../../../logic/admin_user/seller_bloc.dart';
 
 class BrandsView extends StatefulWidget {
   final bool isWide;
@@ -1122,6 +1124,17 @@ class _BrandsViewState extends State<BrandsView> {
     );
   }
 
+  /// Every seller with a product of the brand, e.g. " • Sellers: A, B".
+  String _sellerNames(AdminBrand brand) {
+    final sellers = context.read<SellerBloc>().state.users;
+    final names = [
+      for (final id in brand.sellerIds)
+        for (final s in sellers)
+          if (s.id == id) s.displayName,
+    ];
+    return names.isEmpty ? '' : ' • ${names.length == 1 ? 'Seller' : 'Sellers'}: ${names.join(', ')}';
+  }
+
   Widget _buildBrandRow(
     AdminBrand brand,
     bool isDark,
@@ -1321,7 +1334,7 @@ class _BrandsViewState extends State<BrandsView> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '/${brand.slug}${brand.sellerCode != null && brand.sellerCode!.isNotEmpty ? ' • ${brand.sellerCode}' : ''}',
+                        '/${brand.slug}${_sellerNames(brand)}',
                         style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textSecondary),
                       ),
                     ],

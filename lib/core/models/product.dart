@@ -855,7 +855,10 @@ class Product extends Equatable {
     final hsnCode = _parseString(json['hsnCode'] ?? json['HSN Code']);
     final sellerId = _parseString(json['sellerId'] ?? json['seller_id']);
     final title = _parseString(json['title'] ?? json['Title']);
-    final brandName = _parseString(json['brandName'] ?? json['Brand Name'] ?? json['brand_name'] ?? json['brand'] ?? json['Brand']);
+    // A non-branded seller's product carries no brand, even if an older one is still stored.
+    final brandName = json['nonBranded'] == true
+        ? ''
+        : _parseString(json['brandName'] ?? json['Brand Name'] ?? json['brand_name'] ?? json['brand'] ?? json['Brand']);
     final technicalName = _parseString(json['technicalName'] ?? json['Technical Name']);
     final rawSellerName = _parseString(json['sellerName'] ?? json['Seller Name'] ?? json['seller_name']);
     final rawVendor = _parseString(json['vendor'] ?? json['Vendor']);

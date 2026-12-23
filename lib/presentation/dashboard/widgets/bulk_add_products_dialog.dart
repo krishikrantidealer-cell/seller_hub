@@ -7,6 +7,7 @@ import '../../../core/models/product.dart';
 import '../../../core/models/seller.dart';
 import '../../../domain/repositories/product_repository.dart';
 import '../../../logic/product/product_bloc.dart';
+import 'app_product_image.dart';
 
 class BulkAddProductsDialog extends StatefulWidget {
   final SellerProfile seller;
@@ -29,46 +30,34 @@ class _BulkAddProductsDialogState extends State<BulkAddProductsDialog> with Sing
 
   // Catalog Tab State
   String _catalogSearchQuery = '';
-  final Set<String> _selectedProductCodes = {};
+  final Set<String> _selectedProductKeys = {};
   bool _hideAlreadyAssigned = false;
   List<Product> _allProducts = [];
   bool _isLoadingAllProducts = false;
 
+  /// Products without a seller can still lack a product code, so select by id.
+  String _keyOf(Product p) => p.id.isNotEmpty ? p.id : p.productCode;
+
+  bool _isOwnedByThisSeller(Product p) =>
+      p.sellerId.isNotEmpty &&
+      (p.sellerId == widget.seller.id || p.sellerId == widget.seller.sellerCode);
+
+  /// A product belongs to one seller at a time, so another seller's products are never offered
+  /// here. Ownership is the seller id: vendor and seller names can be left over from old data.
+  bool _isOwnedByAnotherSeller(Product p) => p.sellerId.isNotEmpty && !_isOwnedByThisSeller(p);
+
+  /// True when this seller already has the product, or another listing of the same product.
   bool _isAlreadyAssigned(Product p) {
-    if (p.sellerId.isNotEmpty && p.sellerId == widget.seller.id) return true;
-    if (p.sellerName.isNotEmpty &&
-        p.sellerName.trim().toLowerCase() == widget.seller.tradeName.trim().toLowerCase()) {
-      return true;
-    }
-    if (p.vendor.isNotEmpty &&
-        p.vendor.trim().toLowerCase() == widget.seller.tradeName.trim().toLowerCase()) {
-      return true;
-    }
+    if (_isOwnedByThisSeller(p)) return true;
 
     final targetTitle = p.title.trim().toLowerCase();
     final targetCode = p.productCode.toLowerCase();
     final targetSku = p.sku.toLowerCase();
 
-    for (final ep in _allProducts) {
-      final isSellerProduct = ep.sellerId == widget.seller.id ||
-          (ep.sellerName.isNotEmpty &&
-              ep.sellerName.trim().toLowerCase() == widget.seller.tradeName.trim().toLowerCase()) ||
-          (ep.vendor.isNotEmpty &&
-              ep.vendor.trim().toLowerCase() == widget.seller.tradeName.trim().toLowerCase());
-
-      if (isSellerProduct) {
-        if (targetTitle.isNotEmpty && ep.title.trim().toLowerCase() == targetTitle) {
-          return true;
-        }
-        if (targetCode.isNotEmpty && ep.productCode.toLowerCase() == targetCode) {
-          return true;
-        }
-        if (targetSku.isNotEmpty && ep.sku.toLowerCase() == targetSku) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return _allProducts.where(_isOwnedByThisSeller).any((ep) =>
+        (targetTitle.isNotEmpty && ep.title.trim().toLowerCase() == targetTitle) ||
+        (targetCode.isNotEmpty && ep.productCode.toLowerCase() == targetCode) ||
+        (targetSku.isNotEmpty && ep.sku.toLowerCase() == targetSku));
   }
 
   // CSV Tab State
@@ -261,28 +250,19 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
   }
 
   void _submitCatalogAssignment() {
-    if (_selectedProductCodes.isEmpty) return;
+    if (_selectedProductKeys.isEmpty) return;
 
     // Filter out already assigned products defensively
     final selected = _allProducts
-        .where((p) => _selectedProductCodes.contains(p.productCode) && !_isAlreadyAssigned(p))
+        .where((p) =>
+            _selectedProductKeys.contains(_keyOf(p)) && !_isOwnedByAnotherSeller(p) && !_isAlreadyAssigned(p))
         .toList();
     if (selected.isEmpty) return;
 
     final List<Product> updatedProducts = [];
-    final now = DateTime.now();
-    final sellerCode = widget.seller.sellerCode.isNotEmpty
-        ? widget.seller.sellerCode
-        : (widget.seller.id.length > 6
-            ? widget.seller.id.substring(widget.seller.id.length - 6).toUpperCase()
-            : widget.seller.id.toUpperCase());
-
     final isDealerCommission = widget.seller.pricingModel == 'DEALER_COMMISSION';
 
-    for (int i = 0; i < selected.length; i++) {
-      final base = selected[i];
-      final isUnassigned = base.sellerId.trim().isEmpty;
-
+    for (final base in selected) {
       final cleanedVariants = isDealerCommission
           ? base.variants
               .map((v) => v.copyWith(
@@ -300,46 +280,21 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
               .toList()
           : base.variants;
 
-      if (isUnassigned) {
-        // Assign the existing unassigned product in-place rather than replicating it.
-        updatedProducts.add(base.copyWith(
-          sellerId: widget.seller.id,
-          vendor: widget.seller.tradeName,
-          sellerName: widget.seller.tradeName,
-          isAvailable: isDealerCommission ? false : base.isAvailable,
-          isMarketplace: !isDealerCommission,
-          variants: cleanedVariants,
-          displayRate: isDealerCommission ? 0.0 : base.displayRate,
-          printedMrp: isDealerCommission ? 0.0 : base.printedMrp,
-          discountRs: isDealerCommission ? 0.0 : base.discountRs,
-          discountPercentage: isDealerCommission ? 0.0 : base.discountPercentage,
-          swg: isDealerCommission ? '' : base.swg,
-          stock: isDealerCommission ? 0 : base.stock,
-        ));
-      } else {
-        // Generate unique SKU and product code when cloning another seller's catalog item.
-        final uniqueSku = 'EBS-ADM-SKU-${now.millisecondsSinceEpoch + i}';
-        final newProductCode = 'PRD-$sellerCode-${(1000 + i)}-${now.millisecondsSinceEpoch.toString().substring(10)}';
-
-        updatedProducts.add(base.copyWith(
-          id: 'assigned_${now.millisecondsSinceEpoch}_$i',
-          sku: uniqueSku,
-          productCode: newProductCode,
-          sellerId: widget.seller.id,
-          vendor: widget.seller.tradeName,
-          sellerName: widget.seller.tradeName,
-          status: 'INACTIVE',
-          isAvailable: false,
-          isMarketplace: !isDealerCommission,
-          variants: cleanedVariants,
-          displayRate: isDealerCommission ? 0.0 : base.displayRate,
-          printedMrp: isDealerCommission ? 0.0 : base.printedMrp,
-          discountRs: isDealerCommission ? 0.0 : base.discountRs,
-          discountPercentage: isDealerCommission ? 0.0 : base.discountPercentage,
-          swg: isDealerCommission ? '' : base.swg,
-          stock: isDealerCommission ? 0 : base.stock,
-        ));
-      }
+      // Assign the existing product in place rather than replicating it.
+      updatedProducts.add(base.copyWith(
+        sellerId: widget.seller.id,
+        vendor: widget.seller.tradeName,
+        sellerName: widget.seller.tradeName,
+        isAvailable: isDealerCommission ? false : base.isAvailable,
+        isMarketplace: !isDealerCommission,
+        variants: cleanedVariants,
+        displayRate: isDealerCommission ? 0.0 : base.displayRate,
+        printedMrp: isDealerCommission ? 0.0 : base.printedMrp,
+        discountRs: isDealerCommission ? 0.0 : base.discountRs,
+        discountPercentage: isDealerCommission ? 0.0 : base.discountPercentage,
+        swg: isDealerCommission ? '' : base.swg,
+        stock: isDealerCommission ? 0 : base.stock,
+      ));
     }
 
     widget.onProductsAdded(updatedProducts);
@@ -442,7 +397,7 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
                   Tab(
                     icon: const Icon(Icons.library_add_check_rounded, size: 18),
                     text: _allProducts.isNotEmpty
-                        ? 'Assign from Master Catalog (${_allProducts.length})'
+                        ? 'Assign from Master Catalog (${_allProducts.where((p) => !_isOwnedByAnotherSeller(p)).length})'
                         : 'Assign from Master Catalog',
                   ),
                   const Tab(icon: Icon(Icons.upload_file_rounded, size: 18), text: 'CSV / Batch Ingestion'),
@@ -471,6 +426,7 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
   // ================= TAB 1: CATALOG MULTI-SELECT =================
   Widget _buildCatalogTab(bool isDark, Color surfaceColor, Color borderColor) {
     final filteredCatalog = _allProducts.where((p) {
+      if (_isOwnedByAnotherSeller(p)) return false;
       if (_hideAlreadyAssigned && _isAlreadyAssigned(p)) return false;
       if (_catalogSearchQuery.isEmpty) return true;
       final query = _catalogSearchQuery.toLowerCase();
@@ -483,7 +439,7 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
 
     final assignableProducts = filteredCatalog.where((p) => !_isAlreadyAssigned(p)).toList();
     final allAssignableSelected = assignableProducts.isNotEmpty &&
-        assignableProducts.every((p) => _selectedProductCodes.contains(p.productCode));
+        assignableProducts.every((p) => _selectedProductKeys.contains(_keyOf(p)));
 
     return Column(
       children: [
@@ -527,10 +483,10 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
                         : () {
                             setState(() {
                               if (allAssignableSelected) {
-                                final codes = assignableProducts.map((p) => p.productCode).toSet();
-                                _selectedProductCodes.removeWhere((c) => codes.contains(c));
+                                final keys = assignableProducts.map(_keyOf).toSet();
+                                _selectedProductKeys.removeWhere(keys.contains);
                               } else {
-                                _selectedProductCodes.addAll(assignableProducts.map((p) => p.productCode));
+                                _selectedProductKeys.addAll(assignableProducts.map(_keyOf));
                               }
                             });
                           },
@@ -619,7 +575,10 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
           child: filteredCatalog.isEmpty
               ? Center(
                   child: Text(
-                    'No products found matching "$_catalogSearchQuery"',
+                    _catalogSearchQuery.isEmpty
+                        ? 'No products left to assign. Products that belong to another seller are not listed here.'
+                        : 'No products found matching "$_catalogSearchQuery"',
+                    textAlign: TextAlign.center,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 13,
                       color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
@@ -633,7 +592,7 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
                   itemBuilder: (context, index) {
                     final p = filteredCatalog[index];
                     final isAssigned = _isAlreadyAssigned(p);
-                    final isSelected = !isAssigned && _selectedProductCodes.contains(p.productCode);
+                    final isSelected = !isAssigned && _selectedProductKeys.contains(_keyOf(p));
 
                     return InkWell(
                       onTap: isAssigned
@@ -641,9 +600,9 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
                           : () {
                               setState(() {
                                 if (isSelected) {
-                                  _selectedProductCodes.remove(p.productCode);
+                                  _selectedProductKeys.remove(_keyOf(p));
                                 } else {
-                                  _selectedProductCodes.add(p.productCode);
+                                  _selectedProductKeys.add(_keyOf(p));
                                 }
                               });
                             },
@@ -674,27 +633,19 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
                                 onChanged: (val) {
                                   setState(() {
                                     if (val == true) {
-                                      _selectedProductCodes.add(p.productCode);
+                                      _selectedProductKeys.add(_keyOf(p));
                                     } else {
-                                      _selectedProductCodes.remove(p.productCode);
+                                      _selectedProductKeys.remove(_keyOf(p));
                                     }
                                   });
                                 },
                               ),
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: (isAssigned ? const Color(0xFF059669) : const Color(0xFF2563EB)).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Center(
-                                child: Icon(
-                                  isAssigned ? Icons.verified_rounded : Icons.inventory_2_outlined,
-                                  size: 18,
-                                  color: isAssigned ? const Color(0xFF059669) : const Color(0xFF2563EB),
-                                ),
-                              ),
+                            AppProductImage(
+                              imageUrl: p.thumbnailUrl,
+                              fallbackUrls: p.candidateImageUrls,
+                              width: 44,
+                              height: 44,
+                              borderRadius: 6,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -748,7 +699,7 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
                                   Text(
                                     isAssigned
                                         ? '${p.productCode} • ${p.category} • Already assigned to ${widget.seller.tradeName}'
-                                        : '${p.productCode} • ${p.category} • Current Vendor: ${p.sellerName.isNotEmpty ? p.sellerName : (p.vendor.isNotEmpty ? p.vendor : "None")}',
+                                        : '${p.productCode} • ${p.category} • No seller yet',
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 11,
                                       color: isAssigned
@@ -790,7 +741,7 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
           child: Row(
             children: [
               Text(
-                '${_selectedProductCodes.length} product${_selectedProductCodes.length == 1 ? '' : 's'} selected',
+                '${_selectedProductKeys.length} product${_selectedProductKeys.length == 1 ? '' : 's'} selected',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -799,7 +750,7 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
               ),
               const Spacer(),
               ElevatedButton.icon(
-                onPressed: _selectedProductCodes.isEmpty ? null : _submitCatalogAssignment,
+                onPressed: _selectedProductKeys.isEmpty ? null : _submitCatalogAssignment,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF059669),
                   foregroundColor: Colors.white,
@@ -809,7 +760,7 @@ Humic Acid 98% Potassium Humate 1kg,Plant Growth Regulators,420,550,80,Kg,380893
                 ),
                 icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
                 label: Text(
-                  'Assign ${_selectedProductCodes.length} Products to ${widget.seller.tradeName}',
+                  'Assign ${_selectedProductKeys.length} Products to ${widget.seller.tradeName}',
                   style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700),
                 ),
               ),

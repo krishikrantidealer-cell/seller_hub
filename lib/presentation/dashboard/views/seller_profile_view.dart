@@ -2448,9 +2448,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
               vendor: _currentSeller.tradeName,
               sellerName: _currentSeller.tradeName,
             );
-            final isExistingUnassignedProduct = p.id.isNotEmpty &&
-                !p.id.startsWith('temp_') &&
-                !p.id.startsWith('assigned_');
+            final isExistingUnassignedProduct = p.id.isNotEmpty && !p.id.startsWith('temp_');
 
             if (isExistingUnassignedProduct) {
               context.read<ProductBloc>().add(UpdateProduct(

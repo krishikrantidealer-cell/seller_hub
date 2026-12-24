@@ -86,6 +86,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openGroup(WidgetTester tester, String title) async {
+    await tester.tap(find.text(title));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('every section starts closed, and searching opens the matches', (tester) async {
+    await open(tester);
+    expect(find.text('Homepage Sections (1)'), findsOneWidget);
+    expect(find.text('Sample Brand'), findsNothing);
+    expect(find.text('Shop One'), findsNothing);
+
+    await openGroup(tester, 'Brands (1)');
+    expect(find.text('Sample Brand'), findsOneWidget);
+    expect(find.text('Shop One'), findsNothing);
+
+    final search = find.byType(TextField).first;
+    await tester.enterText(search, 'shop one');
+    await tester.pumpAndSettle();
+    expect(find.text('Shop One'), findsOneWidget);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    expect(find.text('Shop One'), findsNothing);
+  });
+
   testWidgets('sellers are listed below Brands and open without ordering controls', (tester) async {
     await open(tester);
     final group = find.text('Assign to Seller (2)');
@@ -95,6 +119,8 @@ void main() {
     expect(tester.getTopLeft(group).dy, greaterThan(tester.getTopLeft(find.text('Brands (1)')).dy));
     expect(find.byType(ReorderableListView), findsOneWidget);
 
+    await openGroup(tester, 'Homepage Sections (1)');
+    await openGroup(tester, 'Assign to Seller (2)');
     await tester.tap(find.text('Shop One'));
     await tester.pumpAndSettle();
     expect(find.byType(AssignProductsToSellerPane), findsOneWidget);
@@ -111,6 +137,7 @@ void main() {
 
   testWidgets('cannot leave the seller while products are being saved', (tester) async {
     await open(tester);
+    await openGroup(tester, 'Assign to Seller (2)');
     await tester.tap(find.text('Shop One'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('No seller yet (1)'));

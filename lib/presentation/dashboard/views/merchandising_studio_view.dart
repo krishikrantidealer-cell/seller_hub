@@ -1324,6 +1324,8 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
       grouped.putIfAbsent(s.groupLabel, () => []).add(s);
     }
 
+    final searching = _locationQuery.isNotEmpty;
+
     List<Widget> buildNodeRows(MerchandisingSurfaceSummary node, int depth) {
       final ref = node.refId ?? '';
       final allChildren = ref.isNotEmpty
@@ -1533,11 +1535,9 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                     return Theme(
                       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                       child: ExpansionTile(
-                        initiallyExpanded: entry.key == 'Homepage Sections' ||
-                            entry.key == 'Global & Search' ||
-                            entry.key == 'Collections' ||
-                            entry.key == 'Categories' ||
-                            _locationQuery.isNotEmpty,
+                        // Closed until clicked. The key opens them while searching, so matches can be seen.
+                        key: ValueKey('${entry.key}_$searching'),
+                        initiallyExpanded: searching,
                         tilePadding: const EdgeInsets.symmetric(horizontal: 12),
                         childrenPadding: const EdgeInsets.only(bottom: 4),
                         title: Text(
@@ -1639,7 +1639,8 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
-        initiallyExpanded: true,
+        key: ValueKey('${title}_${_locationQuery.isNotEmpty}'),
+        initiallyExpanded: _locationQuery.isNotEmpty,
         tilePadding: const EdgeInsets.symmetric(horizontal: 12),
         childrenPadding: const EdgeInsets.only(bottom: 4),
         title: Text(

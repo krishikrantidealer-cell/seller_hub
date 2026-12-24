@@ -73,7 +73,7 @@ Future<void> _pickBoth(WidgetTester tester) async {
 Future<void> _pickFree(WidgetTester tester) async {
   await tester.tap(find.text('No seller yet (1)'));
   await tester.pump();
-  await tester.tap(find.text('Select these (1)'));
+  await tester.tap(find.text('Select all (1)'));
   await tester.pump();
   await tester.tap(find.text('Assign 1 product'));
   await tester.pumpAndSettle();
@@ -124,10 +124,17 @@ void main() {
 
     await tester.tap(find.text('No seller yet (3)'));
     await tester.pump();
-    await tester.tap(find.text('B1 (2)'));
-    await tester.pump();
+    expect(find.text('B2 (1)'), findsNothing);
+    await tester.tap(find.text('Choose a brand (2)'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'b1');
+    await tester.pumpAndSettle();
+    expect(find.text('B2'), findsNothing);
+    await tester.tap(find.text('B1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Brand: B1'), findsOneWidget);
     expect(find.text('B2 product'), findsNothing);
-    await tester.tap(find.text('Select these (2)'));
+    await tester.tap(find.text('Select all (2)'));
     await tester.pump();
     await tester.tap(find.text('Assign 2 products'));
     await tester.pumpAndSettle();
@@ -136,6 +143,60 @@ void main() {
 
     expect(h.calls, ['p1>s1', 'p4>s1']);
     expect(find.text('3 products • 1 brand'), findsOneWidget);
+  });
+
+  testWidgets('shows pages, and selecting all covers every page', (tester) async {
+    await _Harness().open(tester, products: [
+      for (var i = 1; i <= 45; i++) _product('n$i', 'Item ${'$i'.padLeft(2, '0')}', brand: 'B${i % 2}'),
+    ]);
+    await tester.tap(find.text('No seller yet (45)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 1 - 20 of 45 products'), findsOneWidget);
+    expect(find.text('Item 01'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Last Page'));
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 41 - 45 of 45 products'), findsOneWidget);
+    expect(find.text('Item 41'), findsOneWidget);
+    expect(find.text('Item 01'), findsNothing);
+
+    await tester.tap(find.text('Select all (45)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Assign 45 products'), findsOneWidget);
+
+    await tester.tap(find.text('Choose a brand (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('B0'));
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 1 - 20 of 22 products'), findsOneWidget);
+    await tester.tap(find.text('Show all brands'));
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 1 - 20 of 45 products'), findsOneWidget);
+  });
+
+  testWidgets('searches from the button or Enter, and clearing shows everything', (tester) async {
+    await _Harness().open(tester, products: [
+      for (var i = 1; i <= 25; i++) _product('n$i', 'Item ${'$i'.padLeft(2, '0')}', sellerId: 's1'),
+    ]);
+    await tester.tap(find.byTooltip('Next Page'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'item 07');
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 21 - 25 of 25 products'), findsOneWidget);
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 1 - 1 of 1 products'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Showing 1 - 20 of 25 products'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'item 08');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('Item 08'), findsOneWidget);
+    expect(find.text('Item 07'), findsNothing);
   });
 
   testWidgets('opening another seller clears the ticks', (tester) async {

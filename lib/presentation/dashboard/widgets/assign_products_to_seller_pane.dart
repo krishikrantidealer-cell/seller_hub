@@ -5,6 +5,7 @@ import '../../../core/models/product.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/seller_product_matcher.dart';
 import 'app_product_image.dart';
+import 'pagination_footer.dart';
 
 enum _OwnerFilter { thisSeller, withoutSeller, otherSellers }
 
@@ -57,8 +58,11 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
   _OwnerFilter _filter = _OwnerFilter.thisSeller;
   String _query = '';
 
-  /// Brand chosen in the brand row: null for all, [_noBrand] for products without one.
+  /// Chosen brand: null for all, [_noBrand] for products without one.
   String? _brandKey;
+  String _brandName = '';
+  int _page = 1;
+  int _rowsPerPage = 20;
   static const _noBrand = '';
 
   bool _isSaving = false;
@@ -81,6 +85,7 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
       _searchCtrl.clear();
       _query = '';
       _brandKey = null;
+      _page = 1;
       _filter = _OwnerFilter.thisSeller;
       _assignedCount = null;
       _failures = const [];
@@ -117,6 +122,26 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
         if (_query.isEmpty) return true;
         return '${p.title} ${p.sku} ${p.brandName} ${_ownerName(p)}'.toLowerCase().contains(_query);
       }).toList();
+
+  void _search() => setState(() {
+        _query = _searchCtrl.text.trim().toLowerCase();
+        _page = 1;
+      });
+
+  void _setBrand(String? key, [String name = '']) => setState(() {
+        _brandKey = key;
+        _brandName = name;
+        _page = 1;
+      });
+
+  Future<void> _chooseBrand(List<BrandCount> brands, int total) async {
+    final chosen = await showDialog<BrandCount>(
+      context: context,
+      builder: (_) => _BrandPickerDialog(brands: brands, total: total, selectedKey: _brandKey),
+    );
+    if (chosen == null || !mounted) return;
+    _setBrand(chosen.key == _BrandPickerDialog.allBrands.key ? null : chosen.key, chosen.name);
+  }
 
   Future<bool> _confirm(AdminUser seller, List<Product> products) async {
     final movedFrom = <String, int>{};
@@ -319,8 +344,6 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
   }
 
   Widget _buildToolbar(Color borderColor, Color textPrimary, Color textSecondary) {
-    final selectable = _visibleProducts.where((p) => !_isOwned(p)).toList();
-    final allSelected = selectable.isNotEmpty && selectable.every((p) => _pickedIds.contains(p.id));
     final counts = <_OwnerFilter, int>{};
     for (final p in _products) {
       counts.update(_filterOf(p), (n) => n + 1, ifAbsent: () => 1);
@@ -352,6 +375,7 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
               onSelected: _isSaving ? null : (_) => setState(() {
                         _filter = value;
                         _brandKey = null;
+                        _page = 1;
                       }),
             ),
           SizedBox(
@@ -360,12 +384,27 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
               controller: _searchCtrl,
               enabled: !_isSaving,
               style: GoogleFonts.plusJakartaSans(fontSize: 13, color: textPrimary),
-              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _search(),
+              // The search runs from the button or Enter. Emptying the box shows everything again.
+              onChanged: (v) => v.trim().isEmpty && _query.isNotEmpty ? _search() : setState(() {}),
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'Search product, SKU, brand or seller',
                 hintStyle: GoogleFonts.plusJakartaSans(fontSize: 12, color: textSecondary),
                 prefixIcon: Icon(Icons.search_rounded, size: 18, color: textSecondary),
+                suffixIcon: _searchCtrl.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        onPressed: _isSaving
+                            ? null
+                            : () {
+                                _searchCtrl.clear();
+                                _search();
+                              },
+                      ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide(color: borderColor),
@@ -373,7 +412,65 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
               ),
             ),
           ),
-          if (_filter != _OwnerFilter.thisSeller)
+          ElevatedButton(
+            onPressed: _isSaving ? null : _search,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _green,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: Text('Search', style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The brands in the open list with their product counts. Choosing one shows only that brand,
+  /// so a whole brand can be ticked at once. One seller has few brands, so those are all shown;
+  /// the other lists can have dozens and use a searchable list.
+  Widget _buildBrandRow(Color borderColor, Color textPrimary, Color textSecondary) {
+    final listed = _products.where((p) => _filterOf(p) == _filter).toList();
+    final brands = SellerProductMatcher.brandCounts(listed);
+    final withoutBrand = listed.length - brands.fold<int>(0, (sum, b) => sum + b.count);
+    if (_filter != _OwnerFilter.thisSeller) {
+      final selectable = _visibleProducts.where((p) => !_isOwned(p)).toList();
+      final allSelected = selectable.isNotEmpty && selectable.every((p) => _pickedIds.contains(p.id));
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (brands.isNotEmpty || _brandKey != null)
+              OutlinedButton.icon(
+                onPressed: _isSaving
+                    ? null
+                    : () => _chooseBrand([
+                          ...brands,
+                          if (withoutBrand > 0) (key: _noBrand, name: 'No brand', count: withoutBrand),
+                        ], listed.length),
+                icon: const Icon(Icons.sell_outlined, size: 15),
+                label: Text(
+                  _brandKey == null ? 'Choose a brand (${brands.length})' : 'Brand: $_brandName',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _brandKey == null ? textPrimary : _green,
+                  backgroundColor: _brandKey == null ? null : _green.withValues(alpha: 0.12),
+                  side: BorderSide(color: _brandKey == null ? borderColor : _green),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            if (_brandKey != null)
+              TextButton(
+                onPressed: _isSaving ? null : () => _setBrand(null),
+                child: const Text('Show all brands'),
+              ),
             TextButton.icon(
               onPressed: selectable.isEmpty || _isSaving
                   ? null
@@ -382,20 +479,13 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
                         allSelected ? _pickedIds.removeAll(ids) : _pickedIds.addAll(ids);
                       }),
               icon: Icon(allSelected ? Icons.deselect_rounded : Icons.select_all_rounded, size: 16),
-              label: Text(allSelected ? 'Deselect these' : 'Select these (${selectable.length})'),
+              label: Text(allSelected ? 'Deselect all' : 'Select all (${selectable.length})'),
             ),
-        ],
-      ),
-    );
-  }
-
-  /// The brands in the open list with their product counts. Pressing one shows only that brand,
-  /// so a whole brand can be ticked at once.
-  Widget _buildBrandRow(Color borderColor, Color textPrimary, Color textSecondary) {
-    final listed = _products.where((p) => _filterOf(p) == _filter).toList();
-    final brands = SellerProductMatcher.brandCounts(listed);
+          ],
+        ),
+      );
+    }
     if (brands.isEmpty) return const SizedBox.shrink();
-    final withoutBrand = listed.length - brands.fold(0, (sum, b) => sum + b.count);
     final options = <(String?, String)>[
       (null, 'All brands (${brands.length})'),
       for (final b in brands) (b.key, '${b.name} (${b.count})'),
@@ -412,7 +502,7 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
           children: [
             for (final (key, label) in options)
               InkWell(
-                onTap: _isSaving ? null : () => setState(() => _brandKey = key),
+                onTap: _isSaving ? null : () => _setBrand(key),
                 borderRadius: BorderRadius.circular(6),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -467,7 +557,44 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
   Widget _buildList(Color borderColor, Color textPrimary, Color textSecondary) {
     final products = _visibleProducts;
     if (products.isEmpty) return _buildEmpty(textPrimary, textSecondary);
+    final totalPages = (products.length / _rowsPerPage).ceil();
+    // Assigning products can empty the last page.
+    final page = _page.clamp(1, totalPages);
+    final start = (page - 1) * _rowsPerPage;
+    final rows = products.skip(start).take(_rowsPerPage).toList();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
+      children: [
+        Expanded(child: _buildRows(rows, page, borderColor, textPrimary, textSecondary)),
+        Divider(height: 1, color: borderColor),
+        LayoutBuilder(
+          builder: (_, box) => PaginationFooter(
+            totalItems: products.length,
+            totalPages: totalPages,
+            currentPage: page,
+            rowsPerPage: _rowsPerPage,
+            rowsPerPageOptions: const [10, 20, 50, 100],
+            startIndex: start,
+            endIndex: start + rows.length,
+            isDark: isDark,
+            surfaceColor: isDark ? const Color(0xFF161E2E) : Colors.white,
+            borderColor: borderColor,
+            isWide: box.maxWidth >= 700,
+            onPageChanged: (v) => setState(() => _page = v),
+            onRowsPerPageChanged: (v) => setState(() {
+              _rowsPerPage = v;
+              _page = 1;
+            }),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRows(List<Product> products, int page, Color borderColor, Color textPrimary, Color textSecondary) {
     return ListView.separated(
+      // A new key starts every page at the top.
+      key: ValueKey('$_filter $_brandKey $_query $_rowsPerPage $page'),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       itemCount: products.length,
       separatorBuilder: (_, _) => Divider(height: 1, color: borderColor),
@@ -599,6 +726,78 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
             ),
         ],
       ),
+    );
+  }
+}
+
+/// A searchable list of brands. Returns the chosen brand, or [allBrands].
+class _BrandPickerDialog extends StatefulWidget {
+  static const BrandCount allBrands = (key: '*', name: 'All brands', count: 0);
+
+  final List<BrandCount> brands;
+  final int total;
+  final String? selectedKey;
+
+  const _BrandPickerDialog({required this.brands, required this.total, required this.selectedKey});
+
+  @override
+  State<_BrandPickerDialog> createState() => _BrandPickerDialogState();
+}
+
+class _BrandPickerDialogState extends State<_BrandPickerDialog> {
+  static const _green = Color(0xFF059669);
+  String _query = '';
+
+  Widget _row(String name, int count, bool isSelected, BrandCount value) => ListTile(
+        dense: true,
+        selected: isSelected,
+        selectedColor: _green,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        title: Text(name, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w700)),
+        trailing: Text(
+          '$count product${count == 1 ? '' : 's'}',
+          style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        onTap: () => Navigator.pop(context, value),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final brands = widget.brands.where((b) => b.name.toLowerCase().contains(_query)).toList();
+    return AlertDialog(
+      title: Text('Choose a brand', style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800)),
+      content: SizedBox(
+        width: 420,
+        height: 460,
+        child: Column(
+          children: [
+            TextField(
+              autofocus: true,
+              style: GoogleFonts.plusJakartaSans(fontSize: 13),
+              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Search brand',
+                prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: brands.isEmpty
+                  ? const Center(child: Text('No brand found.'))
+                  : ListView(
+                      children: [
+                        if (_query.isEmpty)
+                          _row('All brands', widget.total, widget.selectedKey == null, _BrandPickerDialog.allBrands),
+                        for (final b in brands) _row(b.name, b.count, widget.selectedKey == b.key, b),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
     );
   }
 }

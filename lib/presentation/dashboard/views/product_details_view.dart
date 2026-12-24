@@ -111,6 +111,14 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   double _defaultTechnicalCommission = 0.0;
   double _dealerCommission = 0.0;
 
+  /// The open pack as it was loaded, and what its fields showed then. Fields round what they
+  /// show, so a field that still shows its loaded text keeps the exact stored number.
+  ProductVariant? _loadedPack;
+  final Map<TextEditingController, String> _loadedTexts = {};
+  String? _loadedDimensionUnit;
+  String? _loadedGstText;
+  String? _loadedRatingsText;
+
   double get _activeDefaultCommission =>
       !_editIsMarketplace ? _dealerCommission : _defaultTechnicalCommission;
 
@@ -413,19 +421,15 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     _packQuantityController = TextEditingController(text: (initialVar?.packQuantity ?? 0).toString());
     final initRate = initialVar?.displayRate ?? p.displayRate;
     final initMrp = initialVar?.printedMrp ?? p.printedMrp;
-    _displayRateController = TextEditingController(text: initRate > 0 ? initRate.round().toString() : '');
-    _printedMrpController = TextEditingController(text: initMrp > 0 ? initMrp.round().toString() : '');
+    _displayRateController = TextEditingController(text: _amountText(initRate));
+    _printedMrpController = TextEditingController(text: _amountText(initMrp));
     _courierChargesController = TextEditingController(
-      text: (initialVar != null && initialVar.courierCharges > 0)
-          ? initialVar.courierCharges.round().toString()
-          : '',
+      text: _amountText(initialVar?.courierCharges ?? 0),
     );
     _codChargeController = TextEditingController(
-      text: (initialVar != null && initialVar.codCharge > 0
-              ? initialVar.codCharge
-              : LivePriceCalculation.fixedCodAndBankCharge)
-          .round()
-          .toString(),
+      text: _amountText(initialVar != null && initialVar.codCharge > 0
+          ? initialVar.codCharge
+          : LivePriceCalculation.fixedCodAndBankCharge),
     );
     _paymentMethodController = TextEditingController(
       text: kPaymentMethodOptions.contains(initialVar?.paymentMethod)
@@ -442,9 +446,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
             ? initialVar.commissionPercentage
             : 0.0;
     _commissionController = TextEditingController(
-      text: _defaultTechnicalCommission > 0
-          ? _defaultTechnicalCommission.round().toString()
-          : '',
+      text: _amountText(_defaultTechnicalCommission),
     );
     _gstController = TextEditingController(text: (initialVar?.gstPercentage ?? p.gst).round().toString());
     _shippedByController = TextEditingController(
@@ -454,7 +456,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     );
     _swgController = TextEditingController(
       text: (initialVar != null && initialVar.swg > 0)
-          ? initialVar.swg.round().toString()
+          ? _amountText(initialVar.swg)
           : p.swg,
     );
     _stockController = TextEditingController(text: (initialVar?.stock ?? p.stock).toString());
@@ -464,20 +466,20 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         ? initialVar.productWeight
         : p.productWeight;
     _weightController = TextEditingController(
-      text: initWeight > 0 ? initWeight.round().toString() : '',
+      text: _amountText(initWeight),
     );
     _weightUnitController = TextEditingController(text: 'g');
     final initDims = (initialVar != null && initialVar.dimensions.length > 0)
         ? initialVar.dimensions
         : p.productDimensions;
     _dimLengthController = TextEditingController(
-      text: initDims.length > 0 ? initDims.length.round().toString() : '',
+      text: _amountText(initDims.length),
     );
     _dimWidthController = TextEditingController(
-      text: initDims.width > 0 ? initDims.width.round().toString() : '',
+      text: _amountText(initDims.width),
     );
     _dimHeightController = TextEditingController(
-      text: initDims.height > 0 ? initDims.height.round().toString() : '',
+      text: _amountText(initDims.height),
     );
     final rawDimUnit = initDims.unit.trim().toLowerCase();
     _selectedDimensionUnit =
@@ -517,10 +519,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         final matchedSeller = sellerState.users.where((s) => s.id == _selectedSellerId).firstOrNull;
         if (matchedSeller != null) {
           if (matchedSeller.pricingModel == 'DEALER_COMMISSION') {
-            _editIsMarketplace = false;
-            final comm = matchedSeller.commissionPercentage;
-            _dealerCommission = comm;
-            _commissionController.text = comm == comm.roundToDouble() ? comm.round().toString() : comm.toStringAsFixed(2);
+            _showDealerCommission(matchedSeller);
           } else {
             _editIsMarketplace = true;
             _dealerCommission = 0.0;
@@ -528,8 +527,9 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         }
       } catch (_) {}
     }
-    _recalculateCourierFromWeight();
-    _recalculateSellingRate();
+    _rememberLoadedPack(initialVar);
+    _loadedGstText = _gstController.text;
+    _loadedRatingsText = _ratingsController.text;
     // _editIsFeatured = p.isFeatured;
   }
 
@@ -537,24 +537,70 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     _initControllers(_currentProduct);
   }
 
+  /// The amount without rounding rupees; empty when there is none.
+  String _amountText(double amount) {
+    if (amount <= 0) return '';
+    return amount.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  void _rememberLoadedPack(ProductVariant? pack) {
+    _loadedPack = pack;
+    _loadedTexts.clear();
+    if (pack == null) return;
+    for (final c in [
+      _displayRateController,
+      _printedMrpController,
+      _courierChargesController,
+      _codChargeController,
+      _commissionController,
+      _swgController,
+      _weightController,
+      _dimLengthController,
+      _dimWidthController,
+      _dimHeightController,
+    ]) {
+      _loadedTexts[c] = c.text;
+    }
+    _loadedDimensionUnit = _selectedDimensionUnit;
+  }
+
+  /// Makes the shown amounts count even where they equal what was loaded, because a new price
+  /// was just worked out from them.
+  void _useShownAmounts(List<TextEditingController> fields) => fields.forEach(_loadedTexts.remove);
+
+  bool _isUntouched(TextEditingController field) => _loadedTexts[field] == field.text;
+
+  double _amountOf(TextEditingController field, double Function(ProductVariant) stored) =>
+      _isUntouched(field) ? stored(_loadedPack!) : (double.tryParse(field.text.trim()) ?? 0.0);
+
+  /// Opens a dealer's product in dealer mode without working out any amount again.
+  void _showDealerCommission(AdminUser seller) {
+    final untouched = _isUntouched(_commissionController);
+    _editIsMarketplace = false;
+    _dealerCommission = seller.commissionPercentage;
+    _commissionController.text = _dealerCommission > 0 ? _amountText(_dealerCommission) : '0';
+    if (untouched) _loadedTexts[_commissionController] = _commissionController.text;
+  }
+
   void _syncCurrentVariantFromControllers() {
     if (_workingVariants.isEmpty || _selectedVariantIndex >= _workingVariants.length) return;
     final cur = _workingVariants[_selectedVariantIndex];
-    final disp = double.tryParse(_displayRateController.text.trim()) ?? 0.0;
-    final mrp = double.tryParse(_printedMrpController.text.trim()) ?? 0.0;
-    final courier = _editIsMarketplace
-        ? (double.tryParse(_courierChargesController.text.trim()) ?? 0.0)
-        : 0.0;
-    final cod = _editIsMarketplace
-        ? (double.tryParse(_codChargeController.text.trim()) ?? 0.0)
-        : 0.0;
-    final commission = double.tryParse(_commissionController.text.trim()) ?? 0.0;
+    final disp = _amountOf(_displayRateController, (v) => v.displayRate);
+    final mrp = _amountOf(_printedMrpController, (v) => v.printedMrp);
+    final courier = _amountOf(_courierChargesController, (v) => v.courierCharges);
+    final cod = _amountOf(_codChargeController, (v) => v.codCharge);
+    final commission = _amountOf(_commissionController, (v) => v.commissionPercentage);
+    // A pack without a weight shows the product's weight, which then becomes the pack's.
+    final weight = (_loadedPack?.productWeight ?? 0) > 0
+        ? _amountOf(_weightController, (v) => v.productWeight)
+        : (double.tryParse(_weightController.text.trim()) ?? 0.0);
+    final sameDimensions = _selectedDimensionUnit == _loadedDimensionUnit &&
+        [_dimLengthController, _dimWidthController, _dimHeightController].every(_isUntouched);
     final st = int.tryParse(_stockController.text.trim()) ?? 0;
     final psDouble = double.tryParse(_packSizeController.text.trim()) ?? 0.0;
     final ps = psDouble > 0 ? (psDouble < 1 ? 1 : psDouble.round()) : 0;
     final pq = int.tryParse(_packQuantityController.text.trim()) ?? 0;
     final unit = _normalizeUnit(_unitController.text);
-    final gst = double.tryParse(_gstController.text.trim()) ?? 0.0;
     final disc = (mrp > disp) ? (mrp - disp) : 0.0;
     final discPct = mrp > 0 ? (disc / mrp * 100) : 0.0;
     final totalBase = (psDouble > 0 && pq > 0) ? (psDouble * pq).round() : cur.totalBaseQuantity;
@@ -583,11 +629,12 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       discountPercentage: discPct,
       stock: st,
       commissionPercentage: commission,
-      gstPercentage: gst,
-      swg: double.tryParse(_swgController.text.trim()) ?? 0.0,
-      productWeight: double.tryParse(_weightController.text.trim()) ?? 0.0,
+      swg: _amountOf(_swgController, (v) => v.swg),
+      productWeight: weight,
       productWeightUnit: 'g',
-      dimensions: _buildNormalizedDimensions(fallback: cur.dimensions),
+      dimensions: sameDimensions
+          ? _loadedPack!.dimensions
+          : _buildNormalizedDimensions(fallback: cur.dimensions),
       shippedBy: _shippedByController.text.trim(),
     );
   }
@@ -625,10 +672,15 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   }
 
   void _recalculateSellingRate() {
-    if (!_editIsMarketplace) {
-      _recalculateSwgFromSellingRate();
-      return;
-    }
+    if (!_editIsMarketplace) return;
+    if (_courierChargesController.text.trim().isEmpty) _recalculateCourierFromWeight();
+    _useShownAmounts([
+      _swgController,
+      _commissionController,
+      _courierChargesController,
+      _codChargeController,
+      _displayRateController,
+    ]);
     final swg = double.tryParse(_swgController.text.trim()) ?? 0.0;
     final comm = double.tryParse(_commissionController.text.trim()) ?? 0.0;
     final courier = double.tryParse(_courierChargesController.text.trim()) ?? 0.0;
@@ -648,6 +700,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
   }
 
   void _recalculateSwgFromSellingRate() {
+    _useShownAmounts([_displayRateController, _commissionController, _swgController]);
     final sellingRate = double.tryParse(_displayRateController.text.trim()) ?? 0.0;
     final comm = double.tryParse(_commissionController.text.trim()) ?? 0.0;
     if (sellingRate > 0) {
@@ -693,6 +746,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         ? (comm == comm.roundToDouble() ? comm.round().toString() : comm.toStringAsFixed(2))
         : (isDealer ? '0' : '');
 
+    _useShownAmounts(_loadedTexts.keys.toList());
     if (isAssigningToDealer) {
       // Assigning an unassigned product to a Dealer Commission seller cleans variant pricing/stock
       // and marks the product unavailable until dealer pricing & stock are entered.
@@ -775,11 +829,6 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     }
   }
 
-  void _recalculateSellingPriceFromPerUnit() {
-    _recalculateSellingRate();
-    _onVariantFieldChanged();
-  }
-
   void _onVariantFieldChanged() {
     _syncCurrentVariantFromControllers();
     setState(() {});
@@ -798,41 +847,28 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       _packSizeController.text = v.packSize > 0 ? v.packSize.toString() : '';
       _unitController.text = _normalizeUnit(v.unit);
       _packQuantityController.text = v.packQuantity > 0 ? v.packQuantity.toString() : '';
-      _displayRateController.text = v.displayRate > 0 ? v.displayRate.round().toString() : '';
-      _printedMrpController.text = v.printedMrp > 0 ? v.printedMrp.round().toString() : '';
-      _courierChargesController.text = v.courierCharges > 0
-          ? v.courierCharges.round().toString()
-          : '';
-      _codChargeController.text = (v.codCharge > 0
-              ? v.codCharge
-              : LivePriceCalculation.fixedCodAndBankCharge)
-          .round()
-          .toString();
+      _displayRateController.text = _amountText(v.displayRate);
+      _printedMrpController.text = _amountText(v.printedMrp);
+      _courierChargesController.text = _amountText(v.courierCharges);
+      _codChargeController.text = _amountText(
+          v.codCharge > 0 ? v.codCharge : LivePriceCalculation.fixedCodAndBankCharge);
       _paymentMethodController.text = kPaymentMethodOptions.contains(v.paymentMethod)
           ? v.paymentMethod
           : '';
       _shippingThroughController.text = kShippingThroughOptions.contains(v.shippingThrough)
           ? v.shippingThrough
           : '';
-      _commissionController.text = v.commissionPercentage > 0
-          ? (v.commissionPercentage == v.commissionPercentage.roundToDouble()
-              ? v.commissionPercentage.round().toString()
-              : v.commissionPercentage.toStringAsFixed(2))
-          : '';
-      _swgController.text = v.swg > 0
-          ? v.swg.round().toString()
-          : '';
+      _commissionController.text = _amountText(v.commissionPercentage);
+      _swgController.text = _amountText(v.swg);
       _stockController.text = v.stock > 0 ? v.stock.toString() : '';
       _shippedByController.text = (v.shippedBy.isNotEmpty)
           ? v.shippedBy
           : 'essentialbiocropscience';
-      _weightController.text = v.productWeight > 0
-          ? v.productWeight.round().toString()
-          : '';
+      _weightController.text = _amountText(v.productWeight);
       if (v.dimensions.length > 0 || v.dimensions.width > 0 || v.dimensions.height > 0) {
-        _dimLengthController.text = v.dimensions.length > 0 ? v.dimensions.length.round().toString() : '';
-        _dimWidthController.text = v.dimensions.width > 0 ? v.dimensions.width.round().toString() : '';
-        _dimHeightController.text = v.dimensions.height > 0 ? v.dimensions.height.round().toString() : '';
+        _dimLengthController.text = _amountText(v.dimensions.length);
+        _dimWidthController.text = _amountText(v.dimensions.width);
+        _dimHeightController.text = _amountText(v.dimensions.height);
         final u = v.dimensions.unit.trim().toLowerCase();
         _selectedDimensionUnit =
             const ['cm', 'inch', 'mm'].contains(u) ? u : 'cm';
@@ -842,12 +878,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         _dimHeightController.text = '';
         _selectedDimensionUnit = 'cm';
       }
-      if (v.courierCharges <= 0) {
-        _recalculateCourierFromWeight();
-      }
-      if (v.displayRate <= 0 && v.swg > 0) {
-        _recalculateSellingRate();
-      }
+      _rememberLoadedPack(v);
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -891,7 +922,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
         printedMrp: 0.0,
         commissionPercentage: _activeDefaultCommission,
         stock: 0,
-        gstPercentage: 0.0,
+        gstPercentage: double.tryParse(_gstController.text.trim()) ?? 0.0,
         productWeight: 0.0,
         dimensions: const ProductDimensions(),
       );
@@ -1181,9 +1212,13 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
     final discountPct = printedMrp > 0 ? (discountRs / printedMrp * 100) : 0.0;
     final stock = defaultVariant?.stock ??
         (int.tryParse(_stockController.text) ?? _currentProduct.stock);
-    final gst = double.tryParse(_gstController.text) ?? _currentProduct.gst;
+    final gst = _gstController.text == _loadedGstText
+        ? _currentProduct.gst
+        : (double.tryParse(_gstController.text) ?? _currentProduct.gst);
     final rawRating = double.tryParse(_ratingsController.text.trim()) ?? 0.0;
-    final ratings = rawRating.clamp(0.0, 5.0);
+    final ratings = _ratingsController.text == _loadedRatingsText
+        ? _currentProduct.ratings
+        : rawRating.clamp(0.0, 5.0);
     final defaultVarForWeight = _workingVariants.where((v) => v.isDefault && v.productWeight > 0).firstOrNull ??
         _workingVariants.where((v) => v.productWeight > 0).firstOrNull;
     final weight = (defaultVarForWeight?.productWeight ?? 0.0) > 0
@@ -1968,7 +2003,11 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                         _editIsMarketplace) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (!mounted) return;
-                        setState(() => _applySellerPricingModel(currentSelected));
+                        final sellerUnchanged =
+                            !widget.isCreateMode && _selectedSellerId == _currentProduct.sellerId;
+                        setState(() => sellerUnchanged
+                            ? _showDealerCommission(currentSelected)
+                            : _applySellerPricingModel(currentSelected));
                       });
                     }
                     final displayText = currentSelected != null
@@ -3280,7 +3319,6 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
                               _unitController.text = _normalizeUnit(item.unit);
                               _packQuantityController.text = item.packQuantity.toString();
                             });
-                            _recalculateSellingPriceFromPerUnit();
                             _onVariantFieldChanged();
                           }
                         },

@@ -12,6 +12,7 @@ import '../../../core/models/category.dart';
 import '../../../core/models/collection.dart';
 import '../../../core/models/product.dart';
 import '../../../core/utils/file_download_helper.dart';
+import '../../../core/utils/product_save_checks.dart';
 import '../../../data/services/brand_admin_api_service.dart';
 import '../../../logic/admin_user/seller_bloc.dart';
 import '../../../logic/auth/auth_bloc.dart';
@@ -23,6 +24,7 @@ import '../../../logic/product/product_bloc.dart';
 import '../../../logic/product/product_event.dart';
 import '../widgets/app_product_image.dart';
 import '../widgets/app_html_editor.dart';
+import '../widgets/product_save_warnings_dialog.dart';
 import '../widgets/product_seo_card.dart';
 import '../widgets/technical_name_selector.dart';
 import '../widgets/variant_label_selector.dart';
@@ -1262,6 +1264,19 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       variants: _workingVariants,
       seo: _seoEditor?.toSeo(),
     );
+
+    final saveAnyway = await confirmProductSaveWarnings(
+      context,
+      checkProductBeforeSave(
+        original: widget.isCreateMode ? null : _currentProduct,
+        updated: updatedProduct,
+      ),
+    );
+    if (!mounted) return;
+    if (!saveAnyway) {
+      setState(() => _isSaving = false);
+      return;
+    }
 
     if (widget.isCreateMode) {
       try {

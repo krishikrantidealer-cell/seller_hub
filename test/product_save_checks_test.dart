@@ -149,4 +149,37 @@ void main() {
       expect(check(saved, original: product(saved.variants)), hasLength(1));
     });
   });
+
+  group('new dealer commission seller', () {
+    Product product(String sellerId) => Product(
+          title: 'Clora',
+          sellerId: sellerId,
+          sellerName: 'Patel Agro',
+          variants: const [ProductVariant(id: 'v1', label: '300 ml', displayRate: 1199, printedMrp: 1500)],
+        );
+
+    List<ProductSaveWarning> check(String? from, String to, {bool dealer = true}) =>
+        checkProductBeforeSave(
+          original: from == null ? null : product(from),
+          updated: product(to),
+          sellerIsDealer: dealer,
+        );
+
+    test('warns that a move sets prices, MRP and stock to 0', () {
+      final message = check('s0', 's1').single.message;
+      expect(message, contains('selling price, MRP and stock of all packs to 0'));
+      expect(message, contains('off the website'));
+      expect(message, isNot(contains('just typed')));
+    });
+
+    test('warns that prices typed on the first save are lost', () {
+      expect(check('', 's1').single.message, contains('just typed'));
+    });
+
+    test('stays quiet for the same seller, a marketplace seller and a new product', () {
+      expect(check('s1', 's1'), isEmpty);
+      expect(check('s0', 's1', dealer: false), isEmpty);
+      expect(check(null, 's1'), isEmpty);
+    });
+  });
 }

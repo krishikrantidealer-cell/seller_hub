@@ -4,9 +4,13 @@ import '../models/product.dart';
 class ProductSaveWarning {
   /// Name of the pack it is about; null when it is about the whole product.
   final String? pack;
+
+  /// Heading in the dialog: the pack's name, or what else it is about.
+  final String heading;
   final String message;
 
-  const ProductSaveWarning({this.pack, required this.message});
+  const ProductSaveWarning({this.pack, String heading = 'Product name', required this.message})
+      : heading = pack ?? heading;
 
   @override
   String toString() => pack == null ? message : '$pack: $message';
@@ -21,8 +25,25 @@ const double kMaxPerPieceMrpRatio = 1.25;
 /// Lists what looks wrong in [updated], compared with the saved [original] (null for a new
 /// product). Old data is left alone: MRP rules look only at packs whose price or MRP changed,
 /// and the name rule only at a new or changed name.
-List<ProductSaveWarning> checkProductBeforeSave({Product? original, required Product updated}) {
+///
+/// [sellerIsDealer] says that the product's seller has the dealer commission model. The backend
+/// empties every pack when a saved product gets such a seller, also the prices sent with it.
+List<ProductSaveWarning> checkProductBeforeSave({
+  Product? original,
+  required Product updated,
+  bool sellerIsDealer = false,
+}) {
   final warnings = <ProductSaveWarning>[];
+
+  if (sellerIsDealer && original != null && original.sellerId != updated.sellerId) {
+    final typed = original.sellerId.isEmpty ? ', including the prices you just typed' : '';
+    warnings.add(ProductSaveWarning(
+      heading: 'New seller',
+      message: '${updated.sellerName} is a dealer commission seller. Saving sets the '
+          'selling price, MRP and stock of all packs to 0$typed, and takes the product off the '
+          'website. After saving, open the product again and enter them.',
+    ));
+  }
 
   if (nameHasOffer(updated.title) && updated.title.trim() != original?.title.trim()) {
     warnings.add(const ProductSaveWarning(

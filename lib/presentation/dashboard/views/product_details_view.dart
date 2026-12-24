@@ -1305,6 +1305,7 @@ class _ProductDetailsViewState extends State<ProductDetailsView> {
       checkProductBeforeSave(
         original: widget.isCreateMode ? null : _currentProduct,
         updated: updatedProduct,
+        sellerIsDealer: !_editIsMarketplace,
       ),
     );
     if (!mounted) return;

@@ -120,5 +120,23 @@ void main() {
       expect(find.text('Please check before saving'), findsNothing);
       expect(editor.saves.single.variants.single.printedMrp, 1600);
     });
+
+    testWidgets('moving to a dealer commission seller is saved only after "Save anyway"',
+        (tester) async {
+      final editor = await ProductEditor.open(
+        tester,
+        saved.copyWith(sellerId: 's0', sellerName: 'Old Seller'),
+        sellers: const [seller],
+      );
+      await editor.tap(find.byIcon(Icons.storefront_rounded).first);
+      await editor.tap(find.text('Patel Agro').last);
+      await editor.save();
+      expect(find.text('New seller'), findsOneWidget);
+      expect(find.textContaining('to 0'), findsOneWidget);
+      expect(editor.saves, isEmpty);
+
+      await editor.tap(find.text('Save anyway'));
+      expect(editor.saves.single.sellerId, 's1');
+    });
   });
 }

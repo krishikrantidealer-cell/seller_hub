@@ -69,7 +69,7 @@ class ProductSaveWarningsDialog extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        warning.pack ?? 'Product name',
+                        warning.heading,
                         style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 2),

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/seller_product_matcher.dart';
+import '../../../core/models/admin_user.dart';
 import '../../../core/models/merchandising.dart';
 import '../../../core/models/product.dart';
 import '../../../core/network/websocket_service.dart';
@@ -12,7 +14,7 @@ import '../../../logic/admin_user/seller_bloc.dart';
 import '../../../logic/product/product_bloc.dart';
 import '../../../logic/product/product_event.dart';
 import '../widgets/app_product_image.dart';
-import '../widgets/assign_products_to_seller_dialog.dart';
+import '../widgets/assign_products_to_seller_pane.dart';
 
 /// Centralized 2-Pane Merchandising Studio for controlling product placement,
 /// independent ordering, pinning, visibility, draft/publish, and rollback across
@@ -40,6 +42,11 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
   String? _surfacesError;
 
   String? _selectedKey;
+
+  /// Set while "Assign to Seller" is open for a seller. The website location stays
+  /// loaded behind it, so its unsaved changes are kept.
+  String? _selectedSellerId;
+  bool _isAssigning = false;
   MerchandisingSurfaceDetail? _detail;
   List<MerchandisingPlacementItem> _items = [];
   List<MerchandisingPlacementItem> _lastConfirmedItems = [];
@@ -54,12 +61,14 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
   final Set<String> _selectedIds = {};
   final Set<String> _expandedParents = {};
 
+  late final ProductBloc _productBloc;
   StreamSubscription<Map<String, dynamic>>? _wsSub;
   Timer? _searchDebounce;
 
   @override
   void initState() {
     super.initState();
+    _productBloc = context.read<ProductBloc>();
     _locationSearchCtrl.addListener(() {
       setState(() => _locationQuery = _locationSearchCtrl.text.trim().toLowerCase());
     });
@@ -133,7 +142,13 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
   }
 
   Future<void> _selectSurface(String key) async {
+    if (_blockedByAssigning()) return;
+    if (_selectedSellerId != null && key == _selectedKey) {
+      setState(() => _selectedSellerId = null);
+      return;
+    }
     setState(() {
+      _selectedSellerId = null;
       _selectedKey = key;
       _selectedIds.clear();
       _hasLocalEdits = false;
@@ -922,32 +937,29 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     }
   }
 
-  Future<void> _openAssignToSeller() async {
-    final productBloc = context.read<ProductBloc>();
-    final repository = context.read<ProductRepository>();
-    final state = productBloc.state;
-    final catalog = state.allCatalogProducts.isNotEmpty ? state.allCatalogProducts : state.products;
-    final sellers = context
-        .read<SellerBloc>()
-        .state
-        .users
-        .where((s) => !s.isDeleted && !s.isBlocked)
-        .toList()
-      ..sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
+  /// Leaving the seller while products are being saved would stop the run halfway.
+  bool _blockedByAssigning() {
+    if (_isAssigning) _showToast('Products are still being assigned. Wait, or press Stop first.', isError: true);
+    return _isAssigning;
+  }
 
-    final assignedCount = await showDialog<int>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AssignProductsToSellerDialog(
-        products: catalog.where((p) => !p.isDeleted && p.id.isNotEmpty).toList(),
-        sellers: sellers,
-        onAssign: (productId, sellerId) => repository.assignSeller(productId: productId, sellerId: sellerId),
-        onAssigned: () => productBloc.add(const FetchAllCatalogProducts()),
-      ),
-    );
-    if (assignedCount != null) {
-      _showToast('Assigned $assignedCount product${assignedCount == 1 ? '' : 's'} to the seller');
-    }
+  void _selectSeller(String sellerId) {
+    if (sellerId == _selectedSellerId || _blockedByAssigning()) return;
+    setState(() => _selectedSellerId = sellerId);
+  }
+
+  List<AdminUser> _activeSellers() => context
+      .watch<SellerBloc>()
+      .state
+      .users
+      .where((s) => !s.isDeleted && !s.isBlocked)
+      .toList()
+    ..sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
+
+  List<Product> _catalogProducts() {
+    final state = context.watch<ProductBloc>().state;
+    final catalog = state.allCatalogProducts.isNotEmpty ? state.allCatalogProducts : state.products;
+    return catalog.where((p) => !p.isDeleted && p.id.isNotEmpty).toList();
   }
 
   Future<void> _openHistoryModal() async {
@@ -1196,6 +1208,13 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
       );
     }
 
+    final sellers = _activeSellers();
+    final catalog = _catalogProducts();
+    AdminUser? seller;
+    for (final s in sellers) {
+      if (s.id == _selectedSellerId) seller = s;
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(widget.isWide ? 20 : 8, 0, widget.isWide ? 20 : 8, 16),
       child: Row(
@@ -1204,12 +1223,24 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
           if (widget.isWide) ...[
             SizedBox(
               width: 300,
-              child: _buildLocationSidebar(surfaceColor, borderColor, textPrimary, textSecondary),
+              child: _buildLocationSidebar(sellers, catalog, surfaceColor, borderColor, textPrimary, textSecondary),
             ),
             const SizedBox(width: 14),
           ],
           Expanded(
-            child: _buildEditorPane(surfaceColor, borderColor, textPrimary, textSecondary, isDark),
+            child: seller == null
+                ? _buildEditorPane(sellers, surfaceColor, borderColor, textPrimary, textSecondary, isDark)
+                : AssignProductsToSellerPane(
+                    seller: seller,
+                    products: catalog,
+                    header: widget.isWide ? null : _buildLocationPicker(sellers),
+                    onAssign: (productId, sellerId) =>
+                        context.read<ProductRepository>().assignSeller(productId: productId, sellerId: sellerId),
+                    onAssigned: () => _productBloc.add(const FetchAllCatalogProducts()),
+                    onSavingChanged: (saving) {
+                      if (mounted) setState(() => _isAssigning = saving);
+                    },
+                  ),
           ),
         ],
       ),
@@ -1230,7 +1261,14 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     );
   }
 
-  Widget _buildLocationSidebar(Color surfaceColor, Color borderColor, Color textPrimary, Color textSecondary) {
+  Widget _buildLocationSidebar(
+    List<AdminUser> sellers,
+    List<Product> catalog,
+    Color surfaceColor,
+    Color borderColor,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
     bool matchesSearch(MerchandisingSurfaceSummary s) {
       if (_locationQuery.isEmpty) return true;
       return s.title.toLowerCase().contains(_locationQuery) ||
@@ -1298,7 +1336,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
       final isExpanded = _expandedParents.contains(node.surfaceKey) ||
           (_locationQuery.isNotEmpty && visibleChildren.isNotEmpty) ||
           visibleChildren.any((c) => subtreeContainsKey(c, _selectedKey));
-      final isSelected = node.surfaceKey == _selectedKey;
+      final isSelected = _selectedSellerId == null && node.surfaceKey == _selectedKey;
       final displayTitle = (depth > 0 && node.title.contains('→'))
           ? node.title.split('→').last.trim()
           : node.title;
@@ -1461,7 +1499,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                     controller: _locationSearchCtrl,
                     style: GoogleFonts.plusJakartaSans(fontSize: 12, color: textPrimary),
                     decoration: InputDecoration(
-                      hintText: 'Filter sections, categories, brands...',
+                      hintText: 'Filter sections, brands, sellers...',
                       hintStyle: GoogleFonts.plusJakartaSans(fontSize: 11.5, color: textSecondary),
                       prefixIcon: Icon(Icons.search_rounded, size: 16, color: textSecondary),
                       filled: true,
@@ -1485,36 +1523,169 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
           ),
           Divider(height: 1, color: borderColor),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              children: grouped.entries.map((entry) {
-                return Theme(
-                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                  child: ExpansionTile(
-                    initiallyExpanded: entry.key == 'Homepage Sections' ||
-                        entry.key == 'Global & Search' ||
-                        entry.key == 'Collections' ||
-                        entry.key == 'Categories' ||
-                        _locationQuery.isNotEmpty,
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-                    childrenPadding: const EdgeInsets.only(bottom: 4),
-                    title: Text(
-                      '${entry.key} (${entry.value.length})',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.2,
-                        color: textSecondary,
+            // The rows paint their ripples on this.
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                children: [
+                  ...grouped.entries.map((entry) {
+                    return Theme(
+                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        initiallyExpanded: entry.key == 'Homepage Sections' ||
+                            entry.key == 'Global & Search' ||
+                            entry.key == 'Collections' ||
+                            entry.key == 'Categories' ||
+                            _locationQuery.isNotEmpty,
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                        childrenPadding: const EdgeInsets.only(bottom: 4),
+                        title: Text(
+                          '${entry.key} (${entry.value.length})',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.2,
+                            color: textSecondary,
+                          ),
+                        ),
+                        children: entry.value.expand((s) => buildNodeRows(s, 0)).toList(),
                       ),
-                    ),
-                    children: entry.value.expand((s) => buildNodeRows(s, 0)).toList(),
-                  ),
-                );
-              }).toList(),
+                    );
+                  }),
+                  _buildSellerGroup(sellers, catalog, borderColor, textPrimary, textSecondary),
+                ],
+              ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Sellers sit under the website locations but have no order of their own.
+  Widget _buildSellerGroup(
+    List<AdminUser> sellers,
+    List<Product> catalog,
+    Color borderColor,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    const green = Color(0xFF059669);
+    const title = 'Assign to Seller';
+    final visible = title.toLowerCase().contains(_locationQuery)
+        ? sellers
+        : sellers.where((s) => '${s.displayName} ${s.phoneNumber}'.toLowerCase().contains(_locationQuery)).toList();
+    if (visible.isEmpty) return const SizedBox.shrink();
+
+    final productsBySeller = <String, List<Product>>{};
+    for (final p in catalog) {
+      productsBySeller.putIfAbsent(p.sellerId, () => []).add(p);
+    }
+
+    Widget row(AdminUser seller) {
+      final isSelected = seller.id == _selectedSellerId;
+      return InkWell(
+        key: ValueKey('seller_${seller.id}'),
+        onTap: () => _selectSeller(seller.id),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+          decoration: BoxDecoration(
+            color: isSelected ? green.withValues(alpha: 0.12) : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: isSelected ? Border.all(color: green.withValues(alpha: 0.3)) : null,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                margin: const EdgeInsets.only(right: 8),
+                decoration: BoxDecoration(
+                  color: isSelected ? green.withValues(alpha: 0.18) : borderColor.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Icon(Icons.storefront_rounded, size: 13, color: isSelected ? green : textSecondary),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      seller.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                        color: isSelected ? green : textPrimary,
+                      ),
+                    ),
+                    Text(
+                      SellerProductMatcher.summary(productsBySeller[seller.id] ?? const []),
+                      style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        initiallyExpanded: true,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.only(bottom: 4),
+        title: Text(
+          '$title (${visible.length})',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.2,
+            color: textSecondary,
+          ),
+        ),
+        children: visible.map(row).toList(),
+      ),
+    );
+  }
+
+  /// Small screens have no sidebar, so locations and sellers share one dropdown.
+  Widget _buildLocationPicker(List<AdminUser> sellers) {
+    const sellerPrefix = 'seller:';
+    final sellerOpen = sellers.any((s) => s.id == _selectedSellerId);
+    final selected = sellerOpen ? '$sellerPrefix$_selectedSellerId' : _selectedKey;
+    return DropdownButtonFormField<String>(
+      key: ValueKey(selected),
+      initialValue: selected,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: 'Website Location or Seller',
+        isDense: true,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      items: [
+        for (final s in _surfaces)
+          DropdownMenuItem(
+            value: s.surfaceKey,
+            child: Text('${s.groupLabel}: ${s.title}', overflow: TextOverflow.ellipsis),
+          ),
+        for (final s in sellers)
+          DropdownMenuItem(
+            value: '$sellerPrefix${s.id}',
+            child: Text('Assign to Seller: ${s.displayName}', overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: _isAssigning ? null : (v) {
+        if (v == null) return;
+        v.startsWith(sellerPrefix) ? _selectSeller(v.substring(sellerPrefix.length)) : _selectSurface(v);
+      },
     );
   }
 
@@ -1533,7 +1704,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
     return Icons.public_rounded;
   }
 
-  Widget _buildEditorPane(Color surfaceColor, Color borderColor, Color textPrimary, Color textSecondary, bool isDark) {
+  Widget _buildEditorPane(List<AdminUser> sellers, Color surfaceColor, Color borderColor, Color textPrimary, Color textSecondary, bool isDark) {
     final detail = _detail;
     final hasPendingDraft = _hasLocalEdits || (detail?.hasUnpublishedDraft ?? false);
     final pinnedCount = _items.where((i) => i.pinned).length;
@@ -1702,18 +1873,6 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
                           ),
                         ),
                       OutlinedButton.icon(
-                        onPressed: _openAssignToSeller,
-                        icon: const Icon(Icons.storefront_rounded, size: 15),
-                        label: const Text('Assign to Seller'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: textPrimary,
-                          backgroundColor: surfaceColor,
-                          side: BorderSide(color: borderColor),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                        ),
-                      ),
-                      OutlinedButton.icon(
                         onPressed: _items.isEmpty ? null : _openPreviewModal,
                         icon: const Icon(Icons.visibility_outlined, size: 15),
                         label: const Text('Preview'),
@@ -1776,21 +1935,7 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
           if (!widget.isWide)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              child: DropdownButtonFormField<String>(
-                initialValue: _selectedKey,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: 'Website Location',
-                  isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                ),
-                items: _surfaces
-                    .map((s) => DropdownMenuItem(value: s.surfaceKey, child: Text('${s.groupLabel}: ${s.title}', overflow: TextOverflow.ellipsis)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) _selectSurface(v);
-                },
-              ),
+              child: _buildLocationPicker(sellers),
             ),
 
           if (_remoteUpdatePending)

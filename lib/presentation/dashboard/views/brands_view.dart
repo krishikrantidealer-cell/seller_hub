@@ -8,7 +8,9 @@ import '../../../core/models/admin_brand.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/websocket_service.dart';
 import '../../../data/services/brand_admin_api_service.dart';
+import '../../../core/utils/seller_product_matcher.dart';
 import '../../../logic/admin_user/seller_bloc.dart';
+import '../../../logic/product/product_bloc.dart';
 
 class BrandsView extends StatefulWidget {
   final bool isWide;
@@ -1124,13 +1126,20 @@ class _BrandsViewState extends State<BrandsView> {
     );
   }
 
-  /// Every seller with a product of the brand, e.g. " • Sellers: A, B".
+  /// Every seller with a product of the brand and how many, e.g. " • Sellers: A (30), B (20)".
   String _sellerNames(AdminBrand brand) {
     final sellers = context.read<SellerBloc>().state.users;
+    final key = SellerProductMatcher.canonicalKey(brand.name);
+    final counts = <String, int>{};
+    for (final p in context.read<ProductBloc>().state.allCatalogProducts) {
+      if (!p.isDeleted && SellerProductMatcher.canonicalKey(p.brandName) == key) {
+        counts.update(p.sellerId, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
     final names = [
       for (final id in brand.sellerIds)
         for (final s in sellers)
-          if (s.id == id) s.displayName,
+          if (s.id == id) counts.containsKey(id) ? '${s.displayName} (${counts[id]})' : s.displayName,
     ];
     return names.isEmpty ? '' : ' • ${names.length == 1 ? 'Seller' : 'Sellers'}: ${names.join(', ')}';
   }
@@ -1241,7 +1250,7 @@ class _BrandsViewState extends State<BrandsView> {
                         style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w700, color: textPrimary),
                       ),
                       Text(
-                        '/${brand.slug} • ${brand.totalProducts} total',
+                        '/${brand.slug} • ${brand.totalProducts} total${_sellerNames(brand)}',
                         style: GoogleFonts.plusJakartaSans(fontSize: 11, color: textSecondary),
                       ),
                     ],

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,10 +6,10 @@ import 'package:seller_hub/core/constants/api_endpoints.dart';
 import 'package:seller_hub/core/di/injection_container.dart';
 import 'package:seller_hub/core/models/attribution.dart';
 import 'package:seller_hub/core/models/order.dart';
-import 'package:seller_hub/core/utils/file_download_helper.dart';
 import 'package:seller_hub/data/services/marketing_api_service.dart';
 import 'package:seller_hub/logic/auth/auth_bloc.dart';
 import 'package:seller_hub/presentation/dashboard/widgets/marketing_source_card.dart';
+import 'package:seller_hub/presentation/dashboard/widgets/order_label_download.dart';
 
 class OrderDetailView extends StatefulWidget {
   final MarketplaceOrder order;
@@ -126,52 +125,10 @@ class _OrderDetailViewState extends State<OrderDetailView> {
   }
 
   Future<void> _downloadLabelAndMarkPacked() async {
-    if (_isBusy || !order.hasLabel) return;
+    if (_isBusy || !order.canDownloadLabel) return;
     setState(() => _isBusy = true);
-    try {
-      final res = await InjectionContainer.instance.apiClient.get(
-        ApiEndpoints.adminOrderLabel(order.id),
-        requiresAuth: true,
-      );
-      final data = res['data'] is Map ? Map<String, dynamic>.from(res['data'] as Map) : <String, dynamic>{};
-      final pdfBase64 = data['pdfBase64']?.toString() ?? '';
-      final newStatus = data['overallStatus']?.toString() ?? order.orderStatus;
-      final transitioned = data['transitionedToPacked'] == true;
-
-      if (newStatus != order.orderStatus) {
-        onOrderUpdated?.call(order.copyWith(orderStatus: newStatus));
-      }
-
-      if (pdfBase64.isNotEmpty) {
-        final pdfBytes = base64Decode(pdfBase64);
-        downloadBytes(pdfBytes, 'Shiprocket_Label_${order.orderNumber}.pdf');
-      }
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            transitioned
-                ? 'Shipping label downloaded — order marked PACKED.'
-                : 'Shipping label opened for printing.',
-            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700),
-          ),
-          backgroundColor: const Color(0xFF059669),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString(), style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600)),
-          backgroundColor: const Color(0xFFDC2626),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
+    await downloadOrderLabel(context, order, onOrderUpdated: onOrderUpdated);
+    if (mounted) setState(() => _isBusy = false);
   }
 
   String _formatDate(DateTime dt) {
@@ -275,7 +232,7 @@ class _OrderDetailViewState extends State<OrderDetailView> {
             ),
             const Spacer(),
             // Progressive Shiprocket Fulfillment Action Bar
-            // Print/Download Label button is strictly hidden until backend has stored the label (order.hasLabel == true).
+            // The label button shows once a courier is booked.
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -301,14 +258,12 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
-                if (order.hasLabel)
+                if (order.canDownloadLabel)
                   ElevatedButton.icon(
                     onPressed: _isBusy ? null : _downloadLabelAndMarkPacked,
-                    icon: const Icon(Icons.print_rounded, size: 16),
+                    icon: const Icon(Icons.download_rounded, size: 16),
                     label: Text(
-                      order.orderStatus.toUpperCase() == 'CONFIRMED'
-                          ? 'Download Label & Mark Packed'
-                          : 'Print Shipping Label',
+                      order.labelMarksPacked ? 'Download Label & Mark Packed' : 'Download Label',
                       style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                     style: ElevatedButton.styleFrom(
@@ -660,9 +615,9 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                         ),
                         _buildMetaItem(
                           'LABEL STATUS',
-                          order.hasLabel ? 'Label Stored & Ready' : 'Not Available Yet',
+                          order.canDownloadLabel ? 'Ready to Download' : 'Not Available Yet',
                           isDark,
-                          highlightColor: order.hasLabel ? const Color(0xFF059669) : const Color(0xFFD97706),
+                          highlightColor: order.canDownloadLabel ? const Color(0xFF059669) : const Color(0xFFD97706),
                         ),
                         _buildMetaItem('SELLER', order.sellerName, isDark, highlightColor: const Color(0xFF2563EB)),
                         if (order.shippingAddress.trackingNumber.trim().isNotEmpty)

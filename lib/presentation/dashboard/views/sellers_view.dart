@@ -337,7 +337,7 @@ class _SellersViewState extends State<SellersView> {
 
   String _brandingLabel(SellerProfile s) {
     if (s.nonBranded) return 'Non-branded';
-    final brands = SellerProductMatcher.brandsOf(s, widget.products);
+    final brands = SellerProductMatcher.brandLabelsOf(s, widget.products);
     return brands.isEmpty ? 'No brands yet' : brands.join(', ');
   }
 

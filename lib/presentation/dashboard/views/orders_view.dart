@@ -4,12 +4,14 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:seller_hub/core/di/injection_container.dart';
 import 'package:seller_hub/core/models/order.dart';
 import 'package:seller_hub/data/services/marketing_api_service.dart';
+import 'package:seller_hub/presentation/dashboard/widgets/order_label_download.dart';
 import 'package:seller_hub/presentation/dashboard/widgets/pagination_footer.dart';
 
 class OrdersView extends StatefulWidget {
   final List<MarketplaceOrder> orders;
   final ValueChanged<MarketplaceOrder> onSelectOrder;
   final ValueChanged<MarketplaceOrder>? onSelectCustomer;
+  final ValueChanged<MarketplaceOrder>? onOrderUpdated;
   final bool isLoading;
   final String? errorMessage;
   final VoidCallback? onRetry;
@@ -22,6 +24,7 @@ class OrdersView extends StatefulWidget {
     required this.orders,
     required this.onSelectOrder,
     this.onSelectCustomer,
+    this.onOrderUpdated,
     this.isLoading = false,
     this.errorMessage,
     this.onRetry,
@@ -50,6 +53,14 @@ class _OrdersViewState extends State<OrdersView> {
 
   String? _hoveredOrderId;
   final Set<String> _expandedOrderIds = {};
+  final Set<String> _labelBusyIds = {};
+
+  Future<void> _downloadLabel(MarketplaceOrder order) async {
+    if (!_labelBusyIds.add(order.id)) return;
+    setState(() {});
+    await downloadOrderLabel(context, order, onOrderUpdated: widget.onOrderUpdated);
+    if (mounted) setState(() => _labelBusyIds.remove(order.id));
+  }
 
   int _currentPage = 1;
   int _rowsPerPage = 10;
@@ -1578,7 +1589,7 @@ class _OrdersViewState extends State<OrdersView> {
 
                     const SizedBox(width: 12),
 
-                    // 8. Action Buttons (Print strictly gated on backend label existence)
+                    // 8. Action Buttons (label shows once a courier is booked)
                     SizedBox(
                       width: 80,
                       child: Row(
@@ -1607,13 +1618,13 @@ class _OrdersViewState extends State<OrdersView> {
                               ),
                             ),
                           ),
-                          if (o.hasLabel) ...[
+                          if (o.canDownloadLabel) ...[
                             const SizedBox(width: 6),
                             Tooltip(
-                              message: 'Print Shipping Label',
+                              message: o.labelMarksPacked ? 'Download Label & Mark Packed' : 'Download Label',
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(6),
-                                onTap: () => widget.onSelectOrder(o),
+                                onTap: _labelBusyIds.contains(o.id) ? null : () => _downloadLabel(o),
                                 child: Container(
                                   width: 32,
                                   height: 30,
@@ -1624,11 +1635,16 @@ class _OrdersViewState extends State<OrdersView> {
                                       color: const Color(0xFF2563EB).withValues(alpha: 0.28),
                                     ),
                                   ),
-                                  child: const Icon(
-                                    Icons.print_rounded,
-                                    size: 15,
-                                    color: Color(0xFF2563EB),
-                                  ),
+                                  child: _labelBusyIds.contains(o.id)
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(8),
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        )
+                                      : const Icon(
+                                          Icons.download_rounded,
+                                          size: 15,
+                                          color: Color(0xFF2563EB),
+                                        ),
                                 ),
                               ),
                             ),

@@ -937,6 +937,7 @@ class _DashboardViewState extends State<DashboardView> {
           context.go('${RouteNames.orders}/${order.id}');
         },
         onSelectCustomer: (order) => _openCustomerProfileForOrder(order),
+        onOrderUpdated: (updated) => context.read<OrderBloc>().add(UpdateAdminOrderLocal(updated)),
       );
     }
 

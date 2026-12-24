@@ -128,7 +128,7 @@ void main() {
       expect(find.text('Confirm Order'), findsOneWidget);
       expect(find.text('Check Delhivery Label'), findsNothing);
       expect(find.text('Download Label & Mark Packed'), findsNothing);
-      expect(find.text('Print Shipping Label'), findsNothing);
+      expect(find.text('Download Label'), findsNothing);
     });
 
     testWidgets('CONFIRMED order WITHOUT backend label shows Check Delhivery Label and hides Print/Download', (tester) async {
@@ -143,7 +143,7 @@ void main() {
 
       expect(find.text('Check Delhivery Label'), findsOneWidget);
       expect(find.text('Download Label & Mark Packed'), findsNothing);
-      expect(find.text('Print Shipping Label'), findsNothing);
+      expect(find.text('Download Label'), findsNothing);
     });
 
     testWidgets('CONFIRMED order WITH backend label reveals Download Label & Mark Packed', (tester) async {
@@ -164,7 +164,7 @@ void main() {
       expect(find.text('Check Delhivery Label'), findsNothing);
     });
 
-    testWidgets('PACKED order WITH label shows Print Shipping Label and Sync Delhivery Tracking', (tester) async {
+    testWidgets('PACKED order WITH label shows Download Label and Sync Delhivery Tracking', (tester) async {
       tester.view.physicalSize = const Size(1600, 1200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -177,7 +177,7 @@ void main() {
 
       await tester.pumpWidget(_wrapInDesktopViewport(OrderDetailView(order: order, onBack: () {})));
 
-      expect(find.text('Print Shipping Label'), findsOneWidget);
+      expect(find.text('Download Label'), findsOneWidget);
       expect(find.text('Sync Delhivery Tracking'), findsOneWidget);
     });
 

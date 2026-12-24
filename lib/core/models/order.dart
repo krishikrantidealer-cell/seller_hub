@@ -406,6 +406,19 @@ class MarketplaceOrder extends Equatable {
 
   bool get hasLabel => labelReference.trim().isNotEmpty;
 
+  static const _beforePickup = {'PENDING', 'PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'PACKED'};
+
+  /// Couriers booked inside Shiprocket reach us without a label; the backend
+  /// gets it from Shiprocket on the first download.
+  bool get canDownloadLabel =>
+      hasLabel ||
+      (shippingAddress.trackingNumber.trim().isNotEmpty &&
+          _beforePickup.contains(orderStatus.toUpperCase()));
+
+  /// Whether downloading the label also marks the order packed.
+  bool get labelMarksPacked =>
+      orderStatus.toUpperCase() != 'PACKED' && _beforePickup.contains(orderStatus.toUpperCase());
+
   DateTime? _statusTimestamp(String target) {
     final upper = target.toUpperCase();
     for (final ev in statusHistory.reversed) {

@@ -2093,6 +2093,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
     Color borderColor,
     List<Product> products,
   ) {
+    final brands = SellerProductMatcher.brandLabelsOf(_currentSeller, products);
     Widget colHeader(String label, {bool alignRight = false}) => Text(
           label,
           textAlign: alignRight ? TextAlign.right : TextAlign.left,
@@ -2143,6 +2144,18 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
               ],
             ),
           ),
+          if (brands.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final brand in brands)
+                    _buildSimpleBadge(Icons.verified_outlined, brand, isDark, borderColor),
+                ],
+              ),
+            ),
           Divider(height: 1, color: borderColor),
           if (products.isEmpty)
             Padding(
@@ -3071,7 +3084,7 @@ class _SellerProfileViewState extends State<SellerProfileView> with SingleTicker
           const SizedBox(height: 14),
           SellerBrandingField(
             nonBranded: _nonBranded,
-            brandNames: SellerProductMatcher.brandsOf(_currentSeller, widget.allProducts),
+            brandNames: SellerProductMatcher.brandLabelsOf(_currentSeller, widget.allProducts),
             enabled: _isEditing,
             onNonBrandedChanged: (v) => setState(() => _nonBranded = v),
           ),

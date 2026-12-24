@@ -45,7 +45,6 @@ class _SellerFilterOption {
   final String? sellerId;
   final String? sellerCode;
   final String? logoUrl;
-  final Set<String> aliases;
   final bool nonBranded;
   final int productCount;
 
@@ -55,7 +54,6 @@ class _SellerFilterOption {
     this.sellerId,
     this.sellerCode,
     this.logoUrl,
-    this.aliases = const {},
     this.nonBranded = false,
     required this.productCount,
   });
@@ -443,32 +441,10 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         .replaceAll(RegExp(r'^-+|-+$'), '');
   }
 
-  bool _matchesSellerOption(
-    Product p,
-    _SellerFilterOption opt,
-    List<SellerProfile> activeSellers,
-  ) {
+  bool _matchesSellerOption(Product p, _SellerFilterOption opt) {
     if (opt.key == 'All Sellers') return true;
-    bool isSameSeller = false;
-    if (opt.sellerId != null && opt.sellerId!.isNotEmpty && p.sellerId == opt.sellerId) {
-      isSameSeller = true;
-    } else if (opt.sellerCode != null && opt.sellerCode!.isNotEmpty && p.sellerId == opt.sellerCode) {
-      isSameSeller = true;
-    } else {
-      final candidates = <String>[
-        p.sellerName,
-        p.vendor,
-        _resolveSellerName(p, activeSellers),
-      ];
-      for (final raw in candidates) {
-        final norm = _canonicalBrandKey(raw);
-        if (norm.isNotEmpty && opt.aliases.contains(norm)) {
-          isSameSeller = true;
-          break;
-        }
-      }
-    }
-    return isSameSeller;
+    // Assigned to this seller, not just a similar seller name on the product.
+    return p.sellerId.isNotEmpty && (p.sellerId == opt.sellerId || p.sellerId == opt.sellerCode);
   }
 
   List<_SellerFilterOption> _buildSellerOptions(
@@ -499,28 +475,22 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
       if (s.id.isNotEmpty) seenIds.add(s.id);
       if (s.sellerCode.isNotEmpty) seenIds.add(s.sellerCode);
 
-      final aliases = <String>{
-        for (final candidate in [name, s.tradeName, s.companyName, s.contactPerson])
-          if (_canonicalBrandKey(candidate).isNotEmpty) _canonicalBrandKey(candidate),
-      };
       final draftOpt = _SellerFilterOption(
         key: key,
         label: name,
         sellerId: s.id,
         sellerCode: s.sellerCode,
         logoUrl: s.shopImage,
-        aliases: aliases,
         nonBranded: s.nonBranded,
         productCount: 0,
       );
-      final count = catalog.where((p) => _matchesSellerOption(p, draftOpt, activeSellers)).length;
+      final count = catalog.where((p) => _matchesSellerOption(p, draftOpt)).length;
       list.add(_SellerFilterOption(
         key: key,
         label: name,
         sellerId: s.id,
         sellerCode: s.sellerCode,
         logoUrl: s.shopImage,
-        aliases: aliases,
         nonBranded: s.nonBranded,
         productCount: count,
       ));
@@ -1293,7 +1263,7 @@ class _ProductCatalogViewState extends State<ProductCatalogView> {
         if (_selectedStockFilter == 'Out of Stock' && p.stock != 0) return false;
 
         // 3. Seller filter
-        if (!isAllSellers && !_matchesSellerOption(p, activeSellerOption, activeSellers)) {
+        if (!isAllSellers && !_matchesSellerOption(p, activeSellerOption)) {
           return false;
         }
 

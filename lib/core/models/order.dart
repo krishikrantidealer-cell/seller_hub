@@ -54,6 +54,7 @@ class OrderBankDetail extends Equatable {
 class OrderItem extends Equatable {
   final String id;
   final String productId;
+  final String variantId;
   final String productCode;
   final String title;
   final String technicalName;
@@ -72,6 +73,7 @@ class OrderItem extends Equatable {
   const OrderItem({
     required this.id,
     required this.productId,
+    this.variantId = '',
     required this.productCode,
     required this.title,
     this.technicalName = '',
@@ -224,6 +226,10 @@ class OrderAddress extends Equatable {
   final String phone;
   final String email;
   final String addressLine;
+
+  /// The two parts of [addressLine] as they were typed in.
+  final String line1;
+  final String line2;
   final String city;
   final String taluka;
   final String district;
@@ -240,6 +246,8 @@ class OrderAddress extends Equatable {
     required this.phone,
     this.email = '',
     required this.addressLine,
+    this.line1 = '',
+    this.line2 = '',
     required this.city,
     this.taluka = '',
     this.district = '',
@@ -377,6 +385,12 @@ class MarketplaceOrder extends Equatable {
   final String checkoutGroupId;
   final AttributionSummaryData? attributionSummary;
 
+  /// Which save of the order this copy is from, so an edit can't overwrite a newer one.
+  final int version;
+
+  /// COD, PREPAID or PARTIAL_ADVANCE_COD.
+  final String paymentType;
+
   bool get isPanelOrder =>
       orderSource == 'ADMIN_PANEL' || orderSource == 'SALES_PANEL';
 
@@ -407,6 +421,13 @@ class MarketplaceOrder extends Equatable {
   bool get hasLabel => labelReference.trim().isNotEmpty;
 
   static const _beforePickup = {'PENDING', 'PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'PACKED'};
+
+  /// Products, discount, payment and address can change until a courier is booked.
+  bool get canEdit =>
+      shippingAddress.trackingNumber.trim().isEmpty &&
+      items.isNotEmpty &&
+      (_beforePickup.contains(orderStatus.toUpperCase()) ||
+          const {'AWAITING_SELLER_RESPONSE', 'ACCEPTED'}.contains(orderStatus.toUpperCase()));
 
   /// Couriers booked inside Shiprocket reach us without a label; the backend
   /// gets it from Shiprocket on the first download.
@@ -479,6 +500,8 @@ class MarketplaceOrder extends Equatable {
     this.createdByName = '',
     this.checkoutGroupId = '',
     this.attributionSummary,
+    this.version = 0,
+    this.paymentType = '',
   });
 
   factory MarketplaceOrder.fromBackendJson(Map<String, dynamic> json) {
@@ -577,6 +600,7 @@ class MarketplaceOrder extends Equatable {
         OrderItem(
           id: m['itemOrderId']?.toString() ?? m['id']?.toString() ?? '',
           productId: m['productId']?.toString() ?? '',
+          variantId: m['variantId']?.toString() ?? '',
           productCode: (m['variantSku']?.toString().isNotEmpty ?? false)
               ? m['variantSku'].toString()
               : (m['productCode']?.toString() ?? m['productSku']?.toString() ?? ''),
@@ -672,6 +696,8 @@ class MarketplaceOrder extends Equatable {
                 : (customerSnap['phoneNumber']?.toString() ?? '')),
         email: customerSnap['email']?.toString() ?? m['email']?.toString() ?? '',
         addressLine: combinedLine,
+        line1: line1.trim(),
+        line2: line2.trim(),
         city: city,
         taluka: m['cityTehsil']?.toString().trim() ?? m['taluka']?.toString().trim() ?? '',
         district: m['district']?.toString().trim() ?? '',
@@ -821,6 +847,8 @@ class MarketplaceOrder extends Equatable {
               Map<String, dynamic>.from(json['attributionSummary'] as Map),
             )
           : null,
+      version: toInt(json['version']),
+      paymentType: rawPayType,
     );
   }
 
@@ -891,6 +919,8 @@ class MarketplaceOrder extends Equatable {
       createdByRole: createdByRole ?? this.createdByRole,
       createdByName: createdByName ?? this.createdByName,
       checkoutGroupId: checkoutGroupId ?? this.checkoutGroupId,
+      version: version,
+      paymentType: paymentType,
     );
   }
 
@@ -920,6 +950,7 @@ class MarketplaceOrder extends Equatable {
     rtoRestocked,
     trackingEvents,
     statusHistory,
+    version,
   ];
 }
 

@@ -19,32 +19,72 @@ import '../../../logic/product/product_state.dart';
 import '../widgets/app_product_image.dart';
 
 class _OrderDraftLine {
-  final Product product;
-  final ProductVariant variant;
+  /// Set for a line the order already has. It keeps the price it was ordered at.
+  final String? itemOrderId;
+  final String productId;
+  final String variantId;
+  final String title;
+  final String packLabel;
+  final double unitPrice;
+  final double unitSwg;
+
+  /// Pieces already taken from the stock for this line.
+  final int savedQuantity;
   int quantity;
 
-  _OrderDraftLine({
-    required this.product,
-    required this.variant,
-    this.quantity = 1,
-  });
+  _OrderDraftLine.added(Product product, ProductVariant variant, this.packLabel)
+      : itemOrderId = null,
+        productId = product.id,
+        variantId = variant.id,
+        title = product.title,
+        unitPrice = variant.displayRate,
+        unitSwg = variant.swg,
+        savedQuantity = 0,
+        quantity = 1;
 
-  double get lineTotal => variant.displayRate * quantity;
-  double get lineSwg => variant.swg * quantity;
-  double get lineCodCharge => 0.0;
+  _OrderDraftLine.saved(OrderItem item)
+      : itemOrderId = item.id,
+        productId = item.productId,
+        variantId = item.variantId,
+        title = item.title,
+        packLabel = item.technicalName,
+        unitPrice = item.unitPrice,
+        unitSwg = item.quantity > 0 ? item.sellerWillGet / item.quantity : 0,
+        savedQuantity = item.quantity,
+        quantity = item.quantity;
+
+  double get lineTotal => unitPrice * quantity;
+  double get lineSwg => unitSwg * quantity;
 }
 
+/// Creates an order for [customer], or changes [editing] while no courier is booked for it.
 class AdminCreateOrderView extends StatefulWidget {
-  final AdminUser customer;
+  final AdminUser? customer;
+  final MarketplaceOrder? editing;
   final VoidCallback onBack;
   final ValueChanged<MarketplaceOrder?> onOrderCreated;
 
+  /// Called with the changed order and what the backend says about it.
+  final void Function(MarketplaceOrder order, String message)? onOrderSaved;
+
   const AdminCreateOrderView({
     super.key,
-    required this.customer,
+    required AdminUser this.customer,
     required this.onBack,
     required this.onOrderCreated,
-  });
+  })  : editing = null,
+        onOrderSaved = null;
+
+  const AdminCreateOrderView.edit({
+    super.key,
+    required MarketplaceOrder order,
+    required this.onBack,
+    required void Function(MarketplaceOrder order, String message) this.onOrderSaved,
+  })  : customer = null,
+        editing = order,
+        onOrderCreated = _ignore;
+
+  static void _ignore(MarketplaceOrder? _) {}
 
   @override
   State<AdminCreateOrderView> createState() => _AdminCreateOrderViewState();
@@ -86,23 +126,61 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
   final List<_OrderDraftLine> _lines = [];
   late final List<UserAddress> _savedAddresses;
 
-  @override
-  void initState() {
-    super.initState();
+  final TextEditingController _receivedController = TextEditingController();
+  bool _recordPayment = false;
+  bool _collectOnDelivery = false;
+
+  bool get _isEditing => widget.editing != null;
+
+  /// Part of the order's total that no product line explains, such as a cash on delivery fee.
+  double _fee = 0.0;
+
+  void _loadOrder(MarketplaceOrder order) {
+    _savedAddresses = const [];
+    _selectedAddressPreset = -1;
+    final address = order.shippingAddress;
+    _nameController = TextEditingController(text: address.recipientName);
+    _phoneController = TextEditingController(text: address.phone);
+    _villageController = TextEditingController(text: address.line1);
+    _address2Controller = TextEditingController(text: address.line2);
+    _cityController = TextEditingController(text: address.city);
+    _stateController = TextEditingController(text: address.state);
+    _pincodeController = TextEditingController(text: address.pincode);
+    _lines.addAll(order.items.map(_OrderDraftLine.saved));
+    final difference = _money(_subtotal - order.grandTotal);
+    if (difference > 0) {
+      _discountInput = difference;
+      _discountController.text = _plain(difference);
+    } else {
+      _fee = -difference;
+    }
+  }
+
+  static double _money(double value) => double.parse(value.toStringAsFixed(2));
+  static String _plain(double value) => value.toStringAsFixed(value % 1 == 0 ? 0 : 2);
+
+  double get _paidSoFar => widget.editing?.advanceAmountPaid ?? 0.0;
+  double get _receivedNow => _recordPayment ? (double.tryParse(_receivedController.text.trim()) ?? 0.0) : 0.0;
+
+  /// Paid online, but the money has not come in yet.
+  bool get _awaitsOnlinePayment =>
+      _isEditing && widget.editing!.paymentType != 'COD' && _paidSoFar <= 0 && _receivedNow <= 0;
+
+  void _loadCustomer(AdminUser customer) {
     _savedAddresses = [
-      if (widget.customer.address != null &&
-          widget.customer.address!.villageArea.trim().isNotEmpty)
-        widget.customer.address!,
-      ...widget.customer.shippingAddresses.where(
+      if (customer.address != null &&
+          customer.address!.villageArea.trim().isNotEmpty)
+        customer.address!,
+      ...customer.shippingAddresses.where(
         (a) => a.villageArea.trim().isNotEmpty || a.pincode.trim().isNotEmpty,
       ),
     ];
 
-    final fullName = '${widget.customer.firstName} ${widget.customer.lastName}'.trim();
+    final fullName = '${customer.firstName} ${customer.lastName}'.trim();
     _nameController = TextEditingController(
-      text: fullName.isNotEmpty ? fullName : (widget.customer.shopName ?? ''),
+      text: fullName.isNotEmpty ? fullName : (customer.shopName ?? ''),
     );
-    _phoneController = TextEditingController(text: widget.customer.phoneNumber);
+    _phoneController = TextEditingController(text: customer.phoneNumber);
     _villageController = TextEditingController();
     _address2Controller = TextEditingController();
     _cityController = TextEditingController();
@@ -114,6 +192,12 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
     } else {
       _selectedAddressPreset = -1;
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _isEditing ? _loadOrder(widget.editing!) : _loadCustomer(widget.customer!);
 
     final productBloc = context.read<ProductBloc>();
     if (productBloc.state.allCatalogProducts.isEmpty) {
@@ -156,28 +240,64 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
     _customAdvancePctController.dispose();
     _customAdvanceAmtController.dispose();
     _discountController.dispose();
+    _receivedController.dispose();
     super.dispose();
   }
 
+  /// Pieces of this pack the order already holds, which can be used on top of the stock.
+  int _heldQuantity(String variantId) => (widget.editing?.items ?? const <OrderItem>[])
+      .where((i) => i.variantId == variantId)
+      .fold(0, (sum, i) => sum + i.quantity);
+
   void _addVariant(Product product, ProductVariant variant) {
-    if (variant.stock <= 0) {
+    final available = variant.stock + _heldQuantity(variant.id);
+    if (available <= 0) {
       setState(() => _errorMessage = '${product.title} (${_variantLabel(variant)}) is out of stock.');
       return;
     }
     setState(() {
       _errorMessage = null;
-      final existingIdx = _lines.indexWhere((l) => l.variant.id == variant.id);
-      if (existingIdx >= 0) {
-        final existing = _lines[existingIdx];
-        if (existing.quantity < variant.stock) {
+      final existing = _lines.where((l) => l.variantId == variant.id).firstOrNull;
+      if (existing != null) {
+        final inOrder = _lines
+            .where((l) => l.variantId == variant.id)
+            .fold(0, (sum, l) => sum + l.quantity);
+        if (inOrder < available) {
           existing.quantity++;
         } else {
-          _errorMessage = 'Maximum available stock (${variant.stock}) reached for ${product.title}.';
+          _errorMessage = 'Maximum available stock ($available) reached for ${product.title}.';
         }
-      } else {
-        _lines.add(_OrderDraftLine(product: product, variant: variant, quantity: 1));
+        return;
       }
+      // A line that was taken out comes back as it was, at the price it was ordered at.
+      final removed = widget.editing?.items.where((i) => i.variantId == variant.id).firstOrNull;
+      _lines.add(removed != null
+          ? (_OrderDraftLine.saved(removed)..quantity = 1)
+          : _OrderDraftLine.added(product, variant, _variantLabel(variant)));
     });
+  }
+
+  void _increase(_OrderDraftLine line) {
+    final state = context.read<ProductBloc>().state;
+    final source = state.allCatalogProducts.isNotEmpty ? state.allCatalogProducts : state.products;
+    for (final product in source) {
+      for (final variant in product.variants) {
+        if (variant.id == line.variantId) {
+          final available = variant.stock + _heldQuantity(variant.id);
+          setState(() {
+            if (line.quantity < available) {
+              line.quantity++;
+              _errorMessage = null;
+            } else {
+              _errorMessage = 'Maximum available stock ($available) reached for ${line.title}.';
+            }
+          });
+          return;
+        }
+      }
+    }
+    // Not in the catalogue any more: the backend checks the stock when saving.
+    setState(() => line.quantity++);
   }
 
   String _variantLabel(ProductVariant v) {
@@ -185,6 +305,10 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
     final base = '${v.packSize} ${v.unit}'.trim();
     return v.packQuantity > 1 ? '$base × ${v.packQuantity}' : base;
   }
+
+  String get _submitLabel => _isEditing
+      ? (_isSubmitting ? 'Saving...' : 'Save changes')
+      : (_isSubmitting ? 'Placing Order...' : 'Place Order');
 
   double get _subtotal => _lines.fold(0.0, (sum, l) => sum + l.lineTotal);
   double get _discountAmount {
@@ -198,7 +322,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
         : double.parse(_discountInput.toStringAsFixed(2));
   }
   double get _discountedSubtotal => (_subtotal - _discountAmount).clamp(0.0, _subtotal);
-  double get _totalCodCharges => 0.0;
+  double get _totalCodCharges => _fee;
   double get _grandTotal => _discountedSubtotal + _totalCodCharges;
   double get _advanceDue {
     if (_paymentMethod == 'PREPAID') return _discountedSubtotal;
@@ -209,11 +333,23 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
   double get _effectiveAdvancePct => _discountedSubtotal > 0
       ? ((_advanceDue / _discountedSubtotal) * 100.0).clamp(0.0, 100.0)
       : _advancePercentage;
+  double get _leftToPay => _money(_grandTotal - _paidSoFar - _receivedNow);
   double get _codDueOnDelivery => _paymentMethod == 'PREPAID'
       ? 0.0
       : (_grandTotal - _advanceDue).clamp(0.0, _grandTotal);
   double get _totalSwg => _lines.fold(0.0, (sum, l) => sum + l.lineSwg);
   int get _totalUnits => _lines.fold(0, (s, l) => s + l.quantity);
+
+  /// The message is at the top of the page, but orders are often sent from the bottom.
+  Future<void> _submit() async {
+    await _submitOrder();
+    if (!mounted || _errorMessage == null) return;
+    await Scrollable.maybeOf(context)?.position.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+  }
 
   Future<void> _submitOrder() async {
     if (_lines.isEmpty) {
@@ -246,7 +382,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
         return;
       }
     }
-    if (_paymentMethod == 'PARTIAL') {
+    if (!_isEditing && _paymentMethod == 'PARTIAL') {
       if (_partialByAmount) {
         if (_advanceAmountOverride <= 0 || _advanceAmountOverride >= _discountedSubtotal) {
           setState(() => _errorMessage =
@@ -258,12 +394,13 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
         return;
       }
     }
-    final isOnlineOrPartial = _paymentMethod == 'PREPAID' || _paymentMethod == 'PARTIAL';
+    final isOnlineOrPartial = !_isEditing && (_paymentMethod == 'PREPAID' || _paymentMethod == 'PARTIAL');
     if (isOnlineOrPartial && _markAsPaid && _txRefController.text.trim().isEmpty) {
       setState(() => _errorMessage = 'Enter the UTR / Transaction Reference for paid advance/prepaid orders.');
       return;
     }
 
+    if (_isEditing) return _saveOrder();
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
@@ -272,7 +409,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
     try {
       final orderBloc = context.read<OrderBloc>();
       final idempotencyKey =
-          'admin-${widget.customer.id}-${DateTime.now().microsecondsSinceEpoch}';
+          'admin-${widget.customer!.id}-${DateTime.now().microsecondsSinceEpoch}';
       final payload = {
         'paymentMethod': _paymentMethod,
         if (_discountInput > 0) ...{
@@ -295,8 +432,8 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
           },
         'items': _lines
             .map((l) => {
-                  'productId': l.product.id,
-                  'variantId': l.variant.id,
+                  'productId': l.productId,
+                  'variantId': l.variantId,
                   'quantity': l.quantity,
                 })
             .toList(),
@@ -314,7 +451,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
       };
 
       final response = await orderBloc.apiClient.post(
-        ApiEndpoints.adminCreateOrderForCustomer(widget.customer.id),
+        ApiEndpoints.adminCreateOrderForCustomer(widget.customer!.id),
         body: payload,
         requiresAuth: true,
         extraHeaders: {'Idempotency-Key': idempotencyKey},
@@ -342,6 +479,74 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
         setState(() {
           _isSubmitting = false;
           _errorMessage = e.toString();
+        });
+      }
+    }
+  }
+
+  Future<void> _saveOrder() async {
+    final order = widget.editing!;
+    if (_recordPayment) {
+      final left = _money(_grandTotal - _paidSoFar);
+      if (_receivedNow <= 0 || _receivedNow > left) {
+        setState(() => _errorMessage = left <= 0
+            ? 'This order is already paid in full.'
+            : 'Enter how much was received, up to ₹${_plain(left)}.');
+        return;
+      }
+      if (_txRefController.text.trim().isEmpty) {
+        setState(() => _errorMessage = 'Enter the UTR or transaction reference of the payment.');
+        return;
+      }
+    }
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+    try {
+      final address2 = _address2Controller.text.trim();
+      final response = await context.read<OrderBloc>().apiClient.put(
+        ApiEndpoints.adminEditOrder(order.id),
+        requiresAuth: true,
+        body: {
+          'version': order.version,
+          'items': [
+            for (final line in _lines)
+              {
+                if (line.itemOrderId != null) 'itemOrderId': line.itemOrderId,
+                'variantId': line.variantId,
+                'quantity': line.quantity,
+              },
+          ],
+          'discountAmount': _discountAmount,
+          'shippingAddress': {
+            'name': _nameController.text.trim(),
+            'phoneNumber': _phoneController.text.trim(),
+            'villageArea': _villageController.text.trim(),
+            if (address2.isNotEmpty) 'address2': address2,
+            'cityTehsil': _cityController.text.trim(),
+            'state': _stateController.text.trim(),
+            'country': 'India',
+            'pincode': _pincodeController.text.trim(),
+          },
+          if (_recordPayment)
+            'payment': {
+              'amount': _money(_receivedNow),
+              'paymentChannel': _paymentChannel,
+              'transactionReference': _txRefController.text.trim(),
+              'paidAt': _paidDate.toIso8601String(),
+              if (_paymentNotesController.text.trim().isNotEmpty) 'notes': _paymentNotesController.text.trim(),
+            },
+          if (_awaitsOnlinePayment) 'collectOnDelivery': _collectOnDelivery,
+        },
+      );
+      final saved = MarketplaceOrder.fromBackendJson(Map<String, dynamic>.from(response['data'] as Map));
+      if (mounted) widget.onOrderSaved!(saved, response['message']?.toString() ?? 'Order updated');
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = e is ApiException ? e.message : 'The order could not be saved. Please try again.';
         });
       }
     }
@@ -416,7 +621,15 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
   }
 
   Widget _buildTopBar(bool isDark, Color surface, Color border) {
-    final fullName = '${widget.customer.firstName} ${widget.customer.lastName}'.trim();
+    final customer = widget.customer;
+    final fullName = customer == null ? '' : '${customer.firstName} ${customer.lastName}'.trim();
+    final heading = _isEditing
+        ? 'Edit order ${widget.editing!.orderNumber}'
+        : 'Create Order for ${fullName.isNotEmpty ? fullName : customer!.phoneNumber}';
+    final subheading = _isEditing
+        ? 'You can change everything until a courier is booked. Shiprocket gets the changes too.'
+        : 'Phone: ${customer!.phoneNumber}'
+            '${customer.shopName?.isNotEmpty == true ? ' • ${customer.shopName}' : ''}';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
@@ -437,7 +650,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                 onPressed: _isSubmitting ? null : widget.onBack,
                 icon: const Icon(Icons.arrow_back_rounded, size: 16),
                 label: Text(
-                  'Back to Customer Profile',
+                  _isEditing ? 'Back to order' : 'Back to Customer Profile',
                   style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 12.5),
                 ),
                 style: OutlinedButton.styleFrom(
@@ -452,14 +665,15 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                   color: const Color(0xFF059669).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.add_shopping_cart_rounded, color: Color(0xFF059669), size: 20),
+                child: Icon(_isEditing ? Icons.edit_note_rounded : Icons.add_shopping_cart_rounded,
+                    color: const Color(0xFF059669), size: 20),
               ),
               const SizedBox(width: 12),
-              Column(
+              Flexible(child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Create Order for ${fullName.isNotEmpty ? fullName : widget.customer.phoneNumber}',
+                    heading,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w800,
@@ -467,15 +681,14 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                     ),
                   ),
                   Text(
-                    'Phone: ${widget.customer.phoneNumber}'
-                    '${widget.customer.shopName?.isNotEmpty == true ? ' • ${widget.customer.shopName}' : ''}',
+                    subheading,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                     ),
                   ),
                 ],
-              ),
+              )),
             ],
           ),
           Row(
@@ -498,7 +711,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
               ),
               const SizedBox(width: 10),
               ElevatedButton.icon(
-                onPressed: _isSubmitting ? null : _submitOrder,
+                onPressed: _isSubmitting ? null : _submit,
                 icon: _isSubmitting
                     ? const SizedBox(
                         width: 16,
@@ -507,7 +720,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                       )
                     : const Icon(Icons.check_circle_outline_rounded, size: 17),
                 label: Text(
-                  _isSubmitting ? 'Placing Order...' : 'Place Order',
+                  _submitLabel,
                   style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800),
                 ),
                 style: ElevatedButton.styleFrom(
@@ -540,6 +753,9 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
 
           final orderableProducts = source.where((p) {
             if (p.isDeleted || p.variants.isEmpty) return false;
+            // One order goes out from one seller.
+            final sellerId = widget.editing?.sellerDetails.sellerId ?? '';
+            if (sellerId.isNotEmpty && p.sellerId != sellerId) return false;
             return p.status.toUpperCase() == 'ACTIVE';
           }).toList();
 
@@ -595,7 +811,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
               p.isAvailable && p.variants.any((v) => v.stock > 0);
           final inStockCount = orderableProducts.where(isProductInStock).length;
           final outOfStockCount = orderableProducts.length - inStockCount;
-          final inCartProductIds = _lines.map((l) => l.product.id).toSet();
+          final inCartProductIds = _lines.map((l) => l.productId).toSet();
 
           final filteredProducts = orderableProducts.where((p) {
             if (_selectedSeller != 'ALL' && p.sellerName.trim() != _selectedSeller) {
@@ -677,6 +893,17 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                   ),
                 ],
               ),
+              if (_isEditing && widget.editing!.sellerDetails.sellerId.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Products of ${widget.editing!.sellerName}. For another seller\'s product, create a separate order.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 10),
               // Search + Seller + Category Filter Toolbar (matching OrdersView style)
               LayoutBuilder(
@@ -780,7 +1007,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
-                          children: [sellerDropdown, categoryDropdown, subCategoryDropdown],
+                          children: [if (!_isEditing) sellerDropdown, categoryDropdown, subCategoryDropdown],
                         ),
                       ],
                     );
@@ -792,8 +1019,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                       Row(
                         children: [
                           Expanded(child: searchBox),
-                          const SizedBox(width: 8),
-                          sellerDropdown,
+                          if (!_isEditing) ...[const SizedBox(width: 8), sellerDropdown],
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -995,9 +1221,9 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
             runSpacing: 8,
             children: product.variants.map((variant) {
               final inCartQty = _lines
-                  .where((l) => l.variant.id == variant.id)
+                  .where((l) => l.variantId == variant.id)
                   .fold(0, (s, l) => s + l.quantity);
-              final outOfStock = !product.isAvailable || variant.stock <= 0;
+              final outOfStock = (!product.isAvailable || variant.stock <= 0) && _heldQuantity(variant.id) == 0;
               return InkWell(
                 onTap: outOfStock ? null : () => _addVariant(product, variant),
                 borderRadius: BorderRadius.circular(8),
@@ -1132,7 +1358,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  _lines[i].product.title,
+                                  _lines[i].title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.plusJakartaSans(
@@ -1141,7 +1367,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                                   ),
                                 ),
                                 Text(
-                                  '${_variantLabel(_lines[i].variant)} • ₹${_lines[i].variant.displayRate.toStringAsFixed(0)} each',
+                                  '${_lines[i].packLabel} • ₹${_plain(_lines[i].unitPrice)} each',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
@@ -1172,7 +1398,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                           ),
                           IconButton(
                             icon: const Icon(Icons.add_circle_outline, size: 18),
-                            onPressed: () => _addVariant(_lines[i].product, _lines[i].variant),
+                            onPressed: () => _increase(_lines[i]),
                           ),
                           SizedBox(
                             width: 64,
@@ -1193,6 +1419,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
               ),
             ),
           const SizedBox(height: 18),
+          if (_isEditing) _buildEditPayment(isDark, cardBg, border) else ...[
           Text(
             '3. PAYMENT METHOD',
             style: GoogleFonts.plusJakartaSans(
@@ -1555,6 +1782,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
               ),
             ),
           ],
+          ],
           const SizedBox(height: 18),
           Text(
             '4. SHIPPING ADDRESS',
@@ -1639,7 +1867,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                 Row(
                   children: [
                     Text(
-                      'ADMIN DISCOUNT (OPTIONAL)',
+                      _isEditing ? 'ORDER DISCOUNT' : 'ADMIN DISCOUNT (OPTIONAL)',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
@@ -1725,9 +1953,11 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                 ],
                 if (_totalCodCharges > 0) ...[
                   const SizedBox(height: 6),
-                  _summaryRow('COD Fee', '₹${_totalCodCharges.toStringAsFixed(2)}', isDark),
+                  _summaryRow(_isEditing ? 'Delivery and other charges' : 'COD Fee',
+                      '₹${_totalCodCharges.toStringAsFixed(2)}', isDark),
                 ],
-                if (_paymentMethod == 'COD') ...[
+                if (_isEditing) ..._editSummary(isDark),
+                if (!_isEditing && _paymentMethod == 'COD') ...[
                   const SizedBox(height: 6),
                   _summaryRow(
                     'COD Due on Delivery',
@@ -1735,7 +1965,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                     isDark,
                   ),
                 ],
-                if (_paymentMethod == 'PARTIAL') ...[
+                if (!_isEditing && _paymentMethod == 'PARTIAL') ...[
                   const SizedBox(height: 6),
                   _summaryRow(
                     'Advance Now (${_effectiveAdvancePct.toStringAsFixed(1)}%)',
@@ -1777,7 +2007,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    onPressed: _isSubmitting ? null : _submitOrder,
+                    onPressed: _isSubmitting ? null : _submit,
                     icon: _isSubmitting
                         ? const SizedBox(
                             width: 16,
@@ -1786,7 +2016,7 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
                           )
                         : const Icon(Icons.check_circle_outline_rounded, size: 18),
                     label: Text(
-                      _isSubmitting ? 'Placing Order...' : 'Place Order',
+                      _submitLabel,
                       style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 14),
                     ),
                     style: ElevatedButton.styleFrom(
@@ -1801,6 +2031,164 @@ class _AdminCreateOrderViewState extends State<AdminCreateOrderView> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  List<Widget> _editSummary(bool isDark) {
+    final left = _leftToPay;
+    return [
+      if (_paidSoFar > 0) ...[
+        const SizedBox(height: 6),
+        _summaryRow('Already paid', '₹${_paidSoFar.toStringAsFixed(2)}', isDark),
+      ],
+      if (_receivedNow > 0) ...[
+        const SizedBox(height: 6),
+        _summaryRow('Received now', '₹${_receivedNow.toStringAsFixed(2)}', isDark),
+      ],
+      const SizedBox(height: 6),
+      if (left < 0)
+        _summaryRow('To return to the customer', '₹${(-left).toStringAsFixed(2)}', isDark)
+      else
+        _summaryRow(
+          _awaitsOnlinePayment && !_collectOnDelivery ? 'Still to be paid online' : 'To collect on delivery',
+          '₹${left.toStringAsFixed(2)}',
+          isDark,
+        ),
+    ];
+  }
+
+  Widget _buildEditPayment(bool isDark, Color cardBg, Color border) {
+    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final fill = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final paid = _paidSoFar;
+    final status = paid > 0
+        ? '₹${_plain(paid)} is paid. Whatever is left is collected on delivery.'
+        : widget.editing!.paymentType == 'COD'
+            ? 'Cash on delivery. Nothing is paid yet.'
+            : 'Online payment. Nothing has come in yet.';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '3. PAYMENT',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.7,
+            color: muted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(status, style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              if (_awaitsOnlinePayment)
+                _switchRow('Collect cash on delivery instead', _collectOnDelivery,
+                    (v) => setState(() => _collectOnDelivery = v)),
+              _switchRow('Add a payment you received', _recordPayment, (v) => setState(() => _recordPayment = v)),
+              if (_recordPayment) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final channel in const {
+                      'UPI': 'UPI',
+                      'BANK_TRANSFER': 'Bank transfer',
+                      'RAZORPAY': 'Razorpay link',
+                      'CARD': 'Card',
+                      'CASH': 'Cash',
+                    }.entries)
+                      ChoiceChip(
+                        label: Text(
+                          channel.value,
+                          style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                        selected: _paymentChannel == channel.key,
+                        selectedColor: const Color(0xFF059669).withValues(alpha: 0.16),
+                        onSelected: (_) => setState(() => _paymentChannel = channel.key),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 130,
+                      child: TextField(
+                        controller: _receivedController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
+                        onChanged: (_) => setState(() {}),
+                        style: GoogleFonts.plusJakartaSans(fontSize: 12.5),
+                        decoration: InputDecoration(
+                          labelText: 'Amount (₹) *',
+                          labelStyle: GoogleFonts.plusJakartaSans(fontSize: 12),
+                          isDense: true,
+                          filled: true,
+                          fillColor: fill,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: _field(_txRefController, 'UTR / reference *', fill, border)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _paidDate,
+                          firstDate: DateTime(2024),
+                          lastDate: DateTime.now(),
+                        );
+                        if (picked != null && mounted) setState(() => _paidDate = picked);
+                      },
+                      icon: const Icon(Icons.calendar_today_outlined, size: 14),
+                      label: Text(
+                        '${_paidDate.day.toString().padLeft(2, '0')}/${_paidDate.month.toString().padLeft(2, '0')}/${_paidDate.year}',
+                        style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: _field(_paymentNotesController, 'Notes (optional)', fill, border)),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _switchRow(String label, bool value, ValueChanged<bool> onChanged) {
+    return InkWell(
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ),
+            Switch.adaptive(value: value, activeThumbColor: const Color(0xFF059669), onChanged: onChanged),
+          ],
+        ),
       ),
     );
   }

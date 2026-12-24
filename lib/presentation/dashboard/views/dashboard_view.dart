@@ -88,6 +88,9 @@ class _DashboardViewState extends State<DashboardView> {
   // Orders management state (backed by OrderBloc)
   MarketplaceOrder? _viewingOrder;
 
+  /// The order as it was when its editor was opened. Only counts while that order is being viewed.
+  MarketplaceOrder? _editingOrder;
+
   // Customers management state
   AdminUser? _viewingCustomer;
   bool _isCreatingOrderForCustomer = false;
@@ -174,6 +177,7 @@ class _DashboardViewState extends State<DashboardView> {
           _isAddingProduct = false;
           _viewingSeller = null;
           _viewingOrder = null;
+          _editingOrder = null;
           _viewingCustomer = null;
           _isCreatingOrderForCustomer = false;
         }
@@ -322,6 +326,7 @@ class _DashboardViewState extends State<DashboardView> {
                           _viewingProduct = null;
                           _viewingSeller = null;
                           _viewingOrder = null;
+                          _editingOrder = null;
                           _viewingCustomer = null;
                           _isCreatingOrderForCustomer = false;
                         });
@@ -653,6 +658,7 @@ class _DashboardViewState extends State<DashboardView> {
             setState(() {
               _selectedNavIndex = 5;
               _viewingOrder = order;
+              _editingOrder = null;
             });
             context.go('${RouteNames.orders}/${order.id}');
           },
@@ -660,6 +666,7 @@ class _DashboardViewState extends State<DashboardView> {
             setState(() {
               _selectedNavIndex = 5;
               _viewingOrder = null;
+              _editingOrder = null;
             });
             context.go(RouteNames.orders);
           },
@@ -681,6 +688,7 @@ class _DashboardViewState extends State<DashboardView> {
           setState(() {
             _selectedNavIndex = 5;
             _viewingOrder = order;
+            _editingOrder = null;
           });
           context.go('${RouteNames.orders}/${order.id}');
         },
@@ -709,6 +717,7 @@ class _DashboardViewState extends State<DashboardView> {
           setState(() {
             _selectedNavIndex = 5;
             _viewingOrder = null;
+            _editingOrder = null;
           });
           context.go(RouteNames.orders);
         },
@@ -774,6 +783,7 @@ class _DashboardViewState extends State<DashboardView> {
                           _viewingCustomer = null;
                           _isCreatingOrderForCustomer = false;
                           _viewingOrder = created;
+                          _editingOrder = null;
                         });
                       },
                       child: const Text(
@@ -809,6 +819,7 @@ class _DashboardViewState extends State<DashboardView> {
               _viewingCustomer = null;
               _isCreatingOrderForCustomer = false;
               _viewingOrder = order;
+              _editingOrder = null;
             });
           },
         );
@@ -911,10 +922,44 @@ class _DashboardViewState extends State<DashboardView> {
       final orders = orderState.orders;
       if (_viewingOrder != null) {
         final liveViewing = orders.where((o) => o.id == _viewingOrder!.id).firstOrNull ?? _viewingOrder!;
+        if (_editingOrder?.id == liveViewing.id) {
+          return AdminCreateOrderView.edit(
+            key: ValueKey('edit-${liveViewing.id}'),
+            order: _editingOrder!,
+            onBack: () => setState(() => _editingOrder = null),
+            onOrderSaved: (saved, message) {
+              context.read<OrderBloc>().add(UpdateAdminOrderLocal(saved));
+              context.read<ProductBloc>().add(const FetchAllCatalogProducts());
+              setState(() {
+                _viewingOrder = saved;
+                _editingOrder = null;
+              });
+              final plain = message == 'Order updated';
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  duration: Duration(seconds: plain ? 4 : 15),
+                  behavior: SnackBarBehavior.floating,
+                  backgroundColor: plain ? const Color(0xFF059669) : const Color(0xFFB45309),
+                  showCloseIcon: !plain,
+                  content: Text(
+                    plain ? 'Order ${saved.orderNumber} updated.' : message,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              );
+            },
+          );
+        }
+        final session = context.read<AuthBloc>().state.session;
+        final mayEdit = (session?.isAdmin ?? false) || (session?.hasAnyPermission(['ORDERS_MANAGE']) ?? false);
         return OrderDetailView(
           order: liveViewing,
+          onEditOrder: mayEdit ? (order) => setState(() => _editingOrder = order) : null,
           onBack: () {
-            setState(() => _viewingOrder = null);
+            setState(() {
+              _viewingOrder = null;
+              _editingOrder = null;
+            });
             context.go(RouteNames.orders);
           },
           onOrderUpdated: (updated) {
@@ -933,7 +978,10 @@ class _DashboardViewState extends State<DashboardView> {
         isLoadingMore: orderState.isLoadingMore,
         onLoadMore: () => context.read<OrderBloc>().add(const LoadMoreAdminOrders()),
         onSelectOrder: (order) {
-          setState(() => _viewingOrder = order);
+          setState(() {
+            _viewingOrder = order;
+            _editingOrder = null;
+          });
           context.go('${RouteNames.orders}/${order.id}');
         },
         onSelectCustomer: (order) => _openCustomerProfileForOrder(order),
@@ -993,6 +1041,7 @@ class _DashboardViewState extends State<DashboardView> {
       setState(() {
         _selectedNavIndex = 6;
         _viewingOrder = null;
+        _editingOrder = null;
         _viewingCustomer = match;
         _isCreatingOrderForCustomer = false;
       });
@@ -1071,6 +1120,7 @@ class _DashboardViewState extends State<DashboardView> {
       _isAddingProduct = false;
       _viewingSeller = null;
       _viewingOrder = null;
+      _editingOrder = null;
       _viewingCustomer = null;
       _isCreatingOrderForCustomer = false;
     });

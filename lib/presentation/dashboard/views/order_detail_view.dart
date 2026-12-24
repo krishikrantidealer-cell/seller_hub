@@ -16,11 +16,15 @@ class OrderDetailView extends StatefulWidget {
   final VoidCallback onBack;
   final ValueChanged<MarketplaceOrder>? onOrderUpdated;
 
+  /// Opens the editor. Null when this person may not change orders.
+  final ValueChanged<MarketplaceOrder>? onEditOrder;
+
   const OrderDetailView({
     super.key,
     required this.order,
     required this.onBack,
     this.onOrderUpdated,
+    this.onEditOrder,
   });
 
   @override
@@ -84,6 +88,40 @@ class _OrderDetailViewState extends State<OrderDetailView> {
     } finally {
       if (mounted) setState(() => _isRefreshing = false);
     }
+  }
+
+  /// Reads the order again first, because a courier may have been booked in Shiprocket since.
+  Future<void> _openEditor() async {
+    if (_isBusy) return;
+    setState(() => _isBusy = true);
+    try {
+      final res = await InjectionContainer.instance.apiClient.get(
+        ApiEndpoints.adminOrderById(order.id),
+        requiresAuth: true,
+      );
+      final fresh = MarketplaceOrder.fromBackendJson(Map<String, dynamic>.from(res['data'] as Map));
+      if (!mounted) return;
+      onOrderUpdated?.call(fresh);
+      if (fresh.canEdit) {
+        widget.onEditOrder?.call(fresh);
+      } else {
+        _showProblem('This order can\'t be changed any more, because it is already on its way or closed.');
+      }
+    } catch (_) {
+      if (mounted) _showProblem('The order could not be opened for editing. Please try again.');
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  void _showProblem(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600)),
+        backgroundColor: const Color(0xFFDC2626),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _runOrderPostAction({
@@ -237,6 +275,21 @@ class _OrderDetailViewState extends State<OrderDetailView> {
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (widget.onEditOrder != null && order.canEdit)
+                  OutlinedButton.icon(
+                    onPressed: _isBusy ? null : _openEditor,
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: Text(
+                      'Edit order',
+                      style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF059669),
+                      side: const BorderSide(color: Color(0xFF059669)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
                 if (order.orderStatus.toUpperCase() == 'PENDING' ||
                     order.orderStatus.toUpperCase() == 'PENDING_PAYMENT')
                   ElevatedButton.icon(
@@ -473,6 +526,7 @@ class _OrderDetailViewState extends State<OrderDetailView> {
 
         // Section 0.5: Modern Visual Fulfillment Stepper
         _buildFulfillmentStepper(order, isDark, softWhiteSurface, borderColor),
+        ..._buildEdits(isDark, softWhiteSurface, borderColor),
 
         const SizedBox(height: 18),
 
@@ -1131,6 +1185,54 @@ class _OrderDetailViewState extends State<OrderDetailView> {
         const SizedBox(height: 32),
       ],
     );
+  }
+
+  List<Widget> _buildEdits(bool isDark, Color surface, Color border) {
+    final edits = order.statusHistory.where((e) => e.status == 'ORDER_EDITED').toList().reversed;
+    if (edits.isEmpty) return const [];
+    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    return [
+      const SizedBox(height: 18),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Changes to this order',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+            for (final edit in edits) ...[
+              const SizedBox(height: 12),
+              if (edit.occurredAt != null)
+                Text(
+                  _formatDate(edit.occurredAt!.toLocal()),
+                  style: GoogleFonts.plusJakartaSans(fontSize: 11.5, fontWeight: FontWeight.w600, color: muted),
+                ),
+              const SizedBox(height: 2),
+              Text(
+                edit.note.split('; ').join('\n'),
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ];
   }
 
   Widget _buildFulfillmentStepper(

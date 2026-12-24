@@ -6,6 +6,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/utils/seller_product_matcher.dart';
 import 'app_product_image.dart';
 import 'pagination_footer.dart';
+import 'seller_picture.dart';
 
 enum _OwnerFilter { thisSeller, withoutSeller, otherSellers }
 
@@ -303,15 +304,13 @@ class _AssignProductsToSellerPaneState extends State<AssignProductsToSellerPane>
           if (widget.header != null) ...[widget.header!, const SizedBox(height: 14)],
           Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: _green.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _green.withValues(alpha: 0.25)),
-                ),
-                child: const Icon(Icons.storefront_rounded, size: 19, color: _green),
+              SellerPicture(
+                url: seller.shopImage,
+                size: 38,
+                radius: 10,
+                iconColor: _green,
+                background: _green.withValues(alpha: 0.12),
+                border: Border.all(color: _green.withValues(alpha: 0.25)),
               ),
               const SizedBox(width: 10),
               Expanded(

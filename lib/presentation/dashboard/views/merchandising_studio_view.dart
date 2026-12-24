@@ -15,6 +15,7 @@ import '../../../logic/product/product_bloc.dart';
 import '../../../logic/product/product_event.dart';
 import '../widgets/app_product_image.dart';
 import '../widgets/assign_products_to_seller_pane.dart';
+import '../widgets/seller_picture.dart';
 
 /// Centralized 2-Pane Merchandising Studio for controlling product placement,
 /// independent ordering, pinning, visibility, draft/publish, and rollback across
@@ -1599,15 +1600,16 @@ class _MerchandisingStudioViewState extends State<MerchandisingStudioView> {
           ),
           child: Row(
             children: [
-              Container(
-                width: 22,
-                height: 22,
-                margin: const EdgeInsets.only(right: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? green.withValues(alpha: 0.18) : borderColor.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(6),
+              Padding(
+                padding: const EdgeInsets.only(right: 9),
+                child: SellerPicture(
+                  url: seller.shopImage,
+                  size: 30,
+                  radius: 7,
+                  iconColor: isSelected ? green : textSecondary,
+                  background: isSelected ? green.withValues(alpha: 0.18) : borderColor.withValues(alpha: 0.35),
+                  border: Border.all(color: borderColor),
                 ),
-                child: Icon(Icons.storefront_rounded, size: 13, color: isSelected ? green : textSecondary),
               ),
               Expanded(
                 child: Column(

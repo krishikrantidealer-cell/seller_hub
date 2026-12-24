@@ -17,7 +17,7 @@ class ProductSaveWarning {
 }
 
 /// An MRP above this many times the selling price is unusual.
-const double kMaxMrpToPriceRatio = 2;
+const double kMaxMrpToPriceRatio = 3;
 
 /// MRPs of one bottle or packet may differ this much between packs of the same size.
 const double kMaxPerPieceMrpRatio = 1.25;

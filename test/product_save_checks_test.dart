@@ -28,14 +28,14 @@ List<String> check(Product updated, {Product? original}) =>
 
 void main() {
   group('MRP against the selling price', () {
-    test('warns when the MRP is more than 2 times the price', () {
+    test('warns when the MRP is more than 3 times the price', () {
       final result = check(product([pack('Clora 300 ml', 9000, 1199, size: 300)]));
       expect(result, ['Clora 300 ml: The MRP ₹9000 is 7.5 times the selling price ₹1199.']);
     });
 
-    test('is quiet for a normal MRP and for exactly 2 times', () {
+    test('is quiet for a normal MRP and for exactly 3 times', () {
       expect(check(product([pack('5 KG', 4500, 4096, size: 1, unit: 'kg', quantity: 5)])), isEmpty);
-      expect(check(product([pack('1 Ltr', 2000, 1000)])), isEmpty);
+      expect(check(product([pack('1 Ltr', 3000, 1000)])), isEmpty);
     });
 
     test('warns when the MRP is below the price, not when equal', () {
